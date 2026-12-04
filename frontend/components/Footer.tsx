@@ -58,7 +58,6 @@ const footerLinks = {
     { name: 'Founder & CEO', path: '/zia-shafique' },
     { name: 'Services', path: '/services' },
     { name: 'Work', path: '/work' },
-    { name: 'Partnership', path: '/partnership' },
     { name: 'Contact', path: '/contact' },
     { name: 'Blogs', path: '/blog' },
     { name: 'Privacy Policy', path: '/privacy-policy' },

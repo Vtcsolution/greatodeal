@@ -44,6 +44,8 @@ const nextConfig = {
       { source: '/industries/education', destination: '/industries', permanent: true },
       { source: '/industries/supply-chain', destination: '/industries', permanent: true },
       { source: '/portfolio', destination: '/work', permanent: true },
+      // Partnership page retired; partner inquiries go through the contact form.
+      { source: '/partnership', destination: '/contact', permanent: true },
       { source: '/portfolio/:path*', destination: '/work/:path*', permanent: true },
       // Case Studies folded into Work: /work is the single source of truth for real,
       // admin-managed client projects, so this preserves any existing SEO equity on
