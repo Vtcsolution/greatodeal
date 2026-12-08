@@ -60,6 +60,7 @@ const footerLinks = {
     { name: 'Work', path: '/work' },
     { name: 'Contact', path: '/contact' },
     { name: 'Blogs', path: '/blog' },
+    { name: 'Guides', path: '/guides' },
     { name: 'Privacy Policy', path: '/privacy-policy' },
   ],
   industries: [

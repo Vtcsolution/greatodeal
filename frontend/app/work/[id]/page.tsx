@@ -10,7 +10,7 @@ export async function generateMetadata({ params }: { params: { id: string } }): 
     const data = await res.json();
     if (data.success && data.data) {
       const project = data.data;
-      const imageUrl = project.images?.[0] ? `${API_BASE}${project.images[0]}` : 'https://greatodeal.com/images/logo.png';
+      const imageUrl = project.images?.[0] ? `${API_BASE}${project.images[0]}` : 'https://greatodeal.com/opengraph-image';
       const description: string = project.subtitle || (project.description ? `${project.description.slice(0, 150)}...` : `${project.title} — a project delivered by Greatodeal.`);
       const title = `${project.title} | Case Study | Greatodeal`;
       return {
@@ -52,10 +52,10 @@ export async function generateMetadata({ params }: { params: { id: string } }): 
       description: fallbackDescription,
       type: 'article',
       url: `https://greatodeal.com/work/${params.id}`,
-      images: [{ url: 'https://greatodeal.com/images/logo.png', width: 512, height: 512, alt: 'Greatodeal' }],
+      images: [{ url: 'https://greatodeal.com/opengraph-image', width: 1200, height: 630, alt: 'Greatodeal' }],
       siteName: 'Greatodeal',
     },
-    twitter: { card: 'summary', title: fallbackTitle, description: fallbackDescription, images: ['https://greatodeal.com/images/logo.png'] },
+    twitter: { card: 'summary_large_image', title: fallbackTitle, description: fallbackDescription, images: ['https://greatodeal.com/opengraph-image'] },
     alternates: { canonical: `https://greatodeal.com/work/${params.id}` },
   };
 }

@@ -17,13 +17,13 @@ export const metadata: Metadata = {
     title: 'AI Automation for Fintech | Compliance-Grade Infrastructure | Greatodeal',
     description: 'AI-driven automation for fintech and banking: KYC/AML compliance, real-time fraud detection, and auditable transaction infrastructure.',
     url: 'https://greatodeal.com/industries/fintech',
-    images: [{ url: 'https://greatodeal.com/images/logo.png', width: 512, height: 512, alt: 'Greatodeal Fintech AI Solutions' }],
+    images: [{ url: 'https://greatodeal.com/opengraph-image', width: 1200, height: 630, alt: 'Greatodeal Fintech AI Solutions' }],
   },
   twitter: {
-    card: 'summary',
+    card: 'summary_large_image',
     title: 'AI Automation for Fintech | Compliance-Grade Infrastructure | Greatodeal',
     description: 'AI-driven automation for fintech and banking: KYC/AML compliance, real-time fraud detection, and auditable transaction infrastructure.',
-    images: ['https://greatodeal.com/images/logo.png'],
+    images: ['https://greatodeal.com/opengraph-image'],
   },
   alternates: { canonical: 'https://greatodeal.com/industries/fintech' },
 };

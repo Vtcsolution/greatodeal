@@ -34,13 +34,13 @@ export const metadata: Metadata = {
     title: 'Request a Demo | Contact Greatodeal',
     description: 'Request a demo of Greatodeal\'s AI SaaS and agentic automation for government, healthcare, fintech, green tech, and real estate.',
     url: 'https://greatodeal.com/contact',
-    images: [{ url: 'https://greatodeal.com/images/logo.png', width: 512, height: 512, alt: 'Contact Greatodeal' }],
+    images: [{ url: 'https://greatodeal.com/opengraph-image', width: 1200, height: 630, alt: 'Contact Greatodeal' }],
   },
   twitter: {
-    card: 'summary',
+    card: 'summary_large_image',
     title: 'Request a Demo | Contact Greatodeal',
     description: 'Request a demo of Greatodeal\'s AI SaaS and agentic automation for government, healthcare, fintech, green tech, and real estate.',
-    images: ['https://greatodeal.com/images/logo.png'],
+    images: ['https://greatodeal.com/opengraph-image'],
   },
   alternates: {
     canonical: 'https://greatodeal.com/contact',

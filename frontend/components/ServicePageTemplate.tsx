@@ -2,6 +2,7 @@ import Link from 'next/link';
 import { ArrowRight, ArrowUpRight, CheckCircle, Target, Shield, Award, Rocket } from 'lucide-react';
 import FaqSection from '@/components/ui/FaqSection';
 import { servicePages, type ServicePage } from '@/lib/servicePages';
+import { guides } from '@/lib/guides';
 
 // Rendered on the server (no 'use client') so every heading, paragraph, and link
 // is in the initial HTML that search engines and AI crawlers read.
@@ -26,6 +27,7 @@ export default function ServicePageTemplate({ page }: { page: ServicePage }) {
   const related = page.related
     .map(slug => servicePages.find(p => p.slug === slug))
     .filter((p): p is ServicePage => Boolean(p));
+  const relatedGuides = guides.filter(g => g.relatedServices.includes(page.slug));
 
   return (
     <div className="min-h-screen bg-[#090909] text-[#E5E7EB] overflow-x-hidden">
@@ -176,6 +178,20 @@ export default function ServicePageTemplate({ page }: { page: ServicePage }) {
               </Link>
             ))}
           </div>
+          {relatedGuides.length > 0 && (
+            <>
+              <h2 className="text-2xl sm:text-3xl font-bold tracking-tight text-center mt-16 mb-10">Guides</h2>
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+                {relatedGuides.map(g => (
+                  <Link key={g.slug} href={`/guides/${g.slug}`} className="group bg-white/[0.02] p-6 rounded-2xl border border-white/[0.04] hover:border-[#6EE7B7]/20 transition-all duration-500">
+                    <span className="flex items-center justify-between gap-3 font-semibold text-white/90 group-hover:text-white">
+                      {g.title} <ArrowUpRight className="w-4 h-4 text-[#6EE7B7] shrink-0" />
+                    </span>
+                  </Link>
+                ))}
+              </div>
+            </>
+          )}
         </div>
       </section>
 

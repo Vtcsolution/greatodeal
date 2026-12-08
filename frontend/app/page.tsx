@@ -32,13 +32,13 @@ export const metadata: Metadata = {
     description: 'Custom AI agents, AI automation, voice agents, SaaS, and custom software for US and global businesses. Compliance-grade engineering for healthcare, fintech, and government since 2020.',
     url: 'https://greatodeal.com',
     type: 'website',
-    images: [{ url: 'https://greatodeal.com/images/logo.png', width: 512, height: 512, alt: 'Greatodeal' }],
+    images: [{ url: 'https://greatodeal.com/opengraph-image', width: 1200, height: 630, alt: 'Greatodeal' }],
   },
   twitter: {
     card: 'summary_large_image',
     title: 'Greatodeal | AI Agent Development & Custom Software Company',
     description: 'Greatodeal builds custom AI agents, AI automation, voice agents, SaaS, and custom software for businesses in the US, UK, and worldwide.',
-    images: ['https://greatodeal.com/images/logo.png'],
+    images: ['https://greatodeal.com/opengraph-image'],
   },
   alternates: {
     canonical: 'https://greatodeal.com',

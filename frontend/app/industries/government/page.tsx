@@ -17,13 +17,13 @@ export const metadata: Metadata = {
     title: 'AI Automation for Government Agencies | Greatodeal',
     description: 'Agentic automation and AI infrastructure for government: citizen services, secure case management, and audit-ready compliance built in from day one.',
     url: 'https://greatodeal.com/industries/government',
-    images: [{ url: 'https://greatodeal.com/images/logo.png', width: 512, height: 512, alt: 'Greatodeal Government AI Solutions' }],
+    images: [{ url: 'https://greatodeal.com/opengraph-image', width: 1200, height: 630, alt: 'Greatodeal Government AI Solutions' }],
   },
   twitter: {
-    card: 'summary',
+    card: 'summary_large_image',
     title: 'AI Automation for Government Agencies | Greatodeal',
     description: 'Agentic automation and AI infrastructure for government: citizen services, secure case management, and audit-ready compliance built in from day one.',
-    images: ['https://greatodeal.com/images/logo.png'],
+    images: ['https://greatodeal.com/opengraph-image'],
   },
   alternates: { canonical: 'https://greatodeal.com/industries/government' },
 };

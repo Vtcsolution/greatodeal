@@ -59,13 +59,13 @@ export const metadata: Metadata = {
     title: 'About Greatodeal | AI Software Development Company in Lahore',
     description: 'A Lahore, Pakistan-based engineering team delivering compliance-grade software and AI for enterprise clients around the world since 2020.',
     url: 'https://greatodeal.com/about',
-    images: [{ url: 'https://greatodeal.com/images/logo.png', width: 512, height: 512, alt: 'About Greatodeal' }],
+    images: [{ url: 'https://greatodeal.com/opengraph-image', width: 1200, height: 630, alt: 'About Greatodeal' }],
   },
   twitter: {
-    card: 'summary',
+    card: 'summary_large_image',
     title: 'About Greatodeal | AI Software Development Company in Lahore',
     description: 'A Lahore, Pakistan-based engineering team delivering compliance-grade software and AI for clients around the world since 2020.',
-    images: ['https://greatodeal.com/images/logo.png'],
+    images: ['https://greatodeal.com/opengraph-image'],
   },
   alternates: { canonical: 'https://greatodeal.com/about' },
 };

@@ -4,6 +4,7 @@ import { Fraunces, Space_Mono } from 'next/font/google';
 import './globals.css';
 import LayoutWrapper from '@/components/LayoutWrapper';
 import { founder } from '@/lib/founder';
+import { markets } from '@/lib/markets';
 
 const fraunces = Fraunces({ subsets: ['latin'], variable: '--font-fraunces', weight: ['400', '500', '600', '700'], style: ['normal', 'italic'], display: 'swap' });
 const spaceMono = Space_Mono({ subsets: ['latin'], variable: '--font-space-mono', weight: ['400', '700'], display: 'swap' });
@@ -72,10 +73,10 @@ export const metadata: Metadata = {
     description: 'AI software development company building custom software, AI SaaS, and agentic automation for government, healthcare, fintech, green tech, and real estate, serving clients globally since 2020.',
     images: [
       {
-        url: 'https://greatodeal.com/images/logo.png',
-        width: 512,
-        height: 512,
-        alt: 'Greatodeal - AI Infrastructure for Regulated Industries',
+        url: 'https://greatodeal.com/opengraph-image',
+        width: 1200,
+        height: 630,
+        alt: 'Greatodeal: AI Agent Development & Custom Software Company',
         type: 'image/png',
       },
     ],
@@ -84,7 +85,7 @@ export const metadata: Metadata = {
     card: 'summary_large_image',
     title: 'Greatodeal | AI Software Development Company',
     description: 'AI software development company building custom software and agentic automation for regulated industries. Founded 2020, 7 countries served.',
-    images: ['https://greatodeal.com/images/logo.png'],
+    images: ['https://greatodeal.com/opengraph-image'],
     creator: '@greatodeal',
     site: '@greatodeal',
   },
@@ -118,11 +119,11 @@ const organizationSchema = {
   url: 'https://greatodeal.com',
   logo: {
     '@type': 'ImageObject',
-    url: 'https://greatodeal.com/images/logo.png',
+    url: 'https://greatodeal.com/images/icon-512.png',
     width: 512,
     height: 512,
   },
-  image: 'https://greatodeal.com/images/logo.png',
+  image: 'https://greatodeal.com/opengraph-image',
   description: 'Greatodeal is an AI software development company building custom software, enterprise applications, AI SaaS, and agentic automation for regulated industries: government, healthcare, fintech, green tech, and real estate. Headquartered in Lahore, Pakistan, serving clients internationally.',
   foundingDate: '2020',
   foundingLocation: { '@type': 'Place', name: 'Lahore, Pakistan' },
@@ -183,13 +184,15 @@ const organizationSchema = {
     'Sales Automation', 'Customer Service Automation', 'Custom Software Development',
     'Enterprise Software Development', 'ERP Development', 'Mobile App Development', 'Web Application Development',
     'SaaS Development', 'Digital Transformation', 'Generative AI Development', 'LLM Integration',
-    'Full Stack Development', 'Software Engineering',
+    'Full Stack Development', 'Software Engineering', 'AI Consulting', 'AI Integration',
+    'Retrieval-Augmented Generation (RAG)', 'Model Context Protocol (MCP)', 'n8n Workflow Automation',
+    'MVP Development', 'AI Voice Agents',
   ],
-  areaServed: {
-    '@type': 'GeoCircle',
-    geoMidpoint: { '@type': 'GeoCoordinates', latitude: 31.5497, longitude: 74.3436 },
-    geoRadius: '20000',
-  },
+  areaServed: [
+    ...markets.map(m => ({ '@type': 'Country', name: m.country })),
+    { '@type': 'Country', name: 'Pakistan' },
+    { '@type': 'Place', name: 'Worldwide' },
+  ],
   slogan: 'AI Infrastructure for Institutions That Can\'t Afford to Get It Wrong',
 };
 
@@ -240,7 +243,6 @@ const localBusinessSchema = {
       closes: '18:00',
     },
   ],
-  aggregateRating: { '@type': 'AggregateRating', ratingValue: '5.0', ratingCount: '10', bestRating: '5', worstRating: '1' },
   hasMap: 'https://maps.google.com/?cid=13357701166578108019',
   additionalType: 'https://schema.org/SoftwareApplication',
   serviceType: ['Agentic AI Platforms', 'AI Agent Development', 'Agentic AI Services', 'AI Automation Agency Services', 'Compliance-Grade Infrastructure', 'Government AI Automation', 'Healthcare AI (HIPAA)', 'Fintech AI Automation', 'Secure Integration & Data Pipelines', 'CRM Software Development', 'AI Chatbot Development', 'Workflow & Sales Automation', 'Enterprise Software Development', 'ERP Development', 'Mobile App Development', 'Web Application Development', 'SaaS Development', 'Custom Software Development'],

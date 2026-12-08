@@ -17,13 +17,13 @@ export const metadata: Metadata = {
     title: 'AI Automation for Green Tech | Energy & Compliance Infrastructure | Greatodeal',
     description: 'AI-driven monitoring and automation for green-tech and energy operators: smart grid integration, predictive maintenance, and compliance reporting.',
     url: 'https://greatodeal.com/industries/green-tech',
-    images: [{ url: 'https://greatodeal.com/images/logo.png', width: 512, height: 512, alt: 'Greatodeal Green Tech AI Solutions' }],
+    images: [{ url: 'https://greatodeal.com/opengraph-image', width: 1200, height: 630, alt: 'Greatodeal Green Tech AI Solutions' }],
   },
   twitter: {
-    card: 'summary',
+    card: 'summary_large_image',
     title: 'AI Automation for Green Tech | Energy & Compliance Infrastructure | Greatodeal',
     description: 'AI-driven monitoring and automation for green-tech and energy operators: smart grid integration, predictive maintenance, and compliance reporting.',
-    images: ['https://greatodeal.com/images/logo.png'],
+    images: ['https://greatodeal.com/opengraph-image'],
   },
   alternates: { canonical: 'https://greatodeal.com/industries/green-tech' },
 };

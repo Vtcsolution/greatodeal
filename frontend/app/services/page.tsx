@@ -76,13 +76,13 @@ export const metadata: Metadata = {
     title: 'Services | Websites, Software, AI SaaS, ERP & AI Agents | Greatodeal',
     description: 'Websites, custom software, AI-automation SaaS, ERP systems, AI agents, and workflow automation, everything you need to build, run, and automate your business.',
     url: 'https://greatodeal.com/services',
-    images: [{ url: 'https://greatodeal.com/images/logo.png', width: 512, height: 512, alt: 'Greatodeal Services' }],
+    images: [{ url: 'https://greatodeal.com/opengraph-image', width: 1200, height: 630, alt: 'Greatodeal Services' }],
   },
   twitter: {
-    card: 'summary',
+    card: 'summary_large_image',
     title: 'Services | Greatodeal',
     description: 'Custom software, AI agents, SaaS, ERP, mobile apps, and workflow automation, everything you need to build and automate your business.',
-    images: ['https://greatodeal.com/images/logo.png'],
+    images: ['https://greatodeal.com/opengraph-image'],
   },
   alternates: {
     canonical: 'https://greatodeal.com/services',

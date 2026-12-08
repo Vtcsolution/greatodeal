@@ -44,13 +44,13 @@ export const metadata: Metadata = {
     title: 'Industries We Serve | Greatodeal',
     description: 'AI SaaS and agentic automation for government, healthcare, fintech, green tech, and real estate.',
     url: 'https://greatodeal.com/industries',
-    images: [{ url: 'https://greatodeal.com/images/logo.png', width: 512, height: 512, alt: 'Greatodeal Industries' }],
+    images: [{ url: 'https://greatodeal.com/opengraph-image', width: 1200, height: 630, alt: 'Greatodeal Industries' }],
   },
   twitter: {
-    card: 'summary',
+    card: 'summary_large_image',
     title: 'Industries We Serve | Greatodeal',
     description: 'AI SaaS and agentic automation for government, healthcare, fintech, green tech, and real estate.',
-    images: ['https://greatodeal.com/images/logo.png'],
+    images: ['https://greatodeal.com/opengraph-image'],
   },
   alternates: { canonical: 'https://greatodeal.com/industries' },
 };

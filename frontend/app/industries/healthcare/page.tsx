@@ -17,13 +17,13 @@ export const metadata: Metadata = {
     title: 'AI Automation for Healthcare | HIPAA-Compliant Systems | Greatodeal',
     description: 'HIPAA-compliant AI and agentic automation for healthcare: interoperable health records, clinical workflow automation, and auditable AI clinical support.',
     url: 'https://greatodeal.com/industries/healthcare',
-    images: [{ url: 'https://greatodeal.com/images/logo.png', width: 512, height: 512, alt: 'Greatodeal Healthcare AI Solutions' }],
+    images: [{ url: 'https://greatodeal.com/opengraph-image', width: 1200, height: 630, alt: 'Greatodeal Healthcare AI Solutions' }],
   },
   twitter: {
-    card: 'summary',
+    card: 'summary_large_image',
     title: 'AI Automation for Healthcare | HIPAA-Compliant Systems | Greatodeal',
     description: 'HIPAA-compliant AI and agentic automation for healthcare: interoperable health records, clinical workflow automation, and auditable AI clinical support.',
-    images: ['https://greatodeal.com/images/logo.png'],
+    images: ['https://greatodeal.com/opengraph-image'],
   },
   alternates: { canonical: 'https://greatodeal.com/industries/healthcare' },
 };

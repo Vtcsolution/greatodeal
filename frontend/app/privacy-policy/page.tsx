@@ -15,9 +15,9 @@ export const metadata: Metadata = {
     title: 'Privacy Policy | Greatodeal',
     description: 'How Greatodeal collects, uses, and protects your personal data.',
     url: 'https://greatodeal.com/privacy-policy',
-    images: [{ url: 'https://greatodeal.com/images/logo.png', width: 512, height: 512, alt: 'Greatodeal' }],
+    images: [{ url: 'https://greatodeal.com/opengraph-image', width: 1200, height: 630, alt: 'Greatodeal' }],
   },
-  twitter: { card: 'summary', title: 'Privacy Policy | Greatodeal', images: ['https://greatodeal.com/images/logo.png'] },
+  twitter: { card: 'summary_large_image', title: 'Privacy Policy | Greatodeal', images: ['https://greatodeal.com/opengraph-image'] },
   alternates: { canonical: 'https://greatodeal.com/privacy-policy' },
   robots: { index: true, follow: true },
 };

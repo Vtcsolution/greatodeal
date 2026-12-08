@@ -49,13 +49,13 @@ export const metadata: Metadata = {
     title: 'Work & Case Studies | AI Automation & Software Projects | Greatodeal',
     description: 'Real case studies and projects Greatodeal has delivered for clients: AI automation, CRM, and AI receptionist/chatbot systems built across regulated industries.',
     url: 'https://greatodeal.com/work',
-    images: [{ url: 'https://greatodeal.com/images/logo.png', width: 512, height: 512, alt: 'Greatodeal Work' }],
+    images: [{ url: 'https://greatodeal.com/opengraph-image', width: 1200, height: 630, alt: 'Greatodeal Work' }],
   },
   twitter: {
-    card: 'summary',
+    card: 'summary_large_image',
     title: 'Work & Case Studies | Greatodeal',
     description: 'Real case studies and projects: AI automation, CRM, and AI receptionist/chatbot systems built for clients across regulated industries.',
-    images: ['https://greatodeal.com/images/logo.png'],
+    images: ['https://greatodeal.com/opengraph-image'],
   },
   alternates: {
     canonical: 'https://greatodeal.com/work',

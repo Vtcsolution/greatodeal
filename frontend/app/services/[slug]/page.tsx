@@ -3,6 +3,7 @@ import { notFound } from 'next/navigation';
 import ServicePageTemplate from '@/components/ServicePageTemplate';
 import { servicePages, getServicePage } from '@/lib/servicePages';
 import { breadcrumbSchema } from '@/lib/schema';
+import { markets } from '@/lib/markets';
 
 const BASE_URL = 'https://greatodeal.com';
 
@@ -25,13 +26,13 @@ export function generateMetadata({ params }: { params: { slug: string } }): Meta
       description: page.metaDescription,
       url,
       type: 'website',
-      images: [{ url: `${BASE_URL}/images/logo.png`, width: 512, height: 512, alt: `${page.name} by Greatodeal` }],
+      images: [{ url: `${BASE_URL}/opengraph-image`, width: 1200, height: 630, alt: `${page.name} by Greatodeal` }],
     },
     twitter: {
-      card: 'summary',
+      card: 'summary_large_image',
       title: page.metaTitle,
       description: page.metaDescription,
-      images: [`${BASE_URL}/images/logo.png`],
+      images: [`${BASE_URL}/opengraph-image`],
     },
     alternates: { canonical: url },
   };
@@ -58,9 +59,7 @@ export default function Page({ params }: { params: { slug: string } }) {
     url,
     provider: { '@id': `${BASE_URL}/#organization` },
     areaServed: [
-      { '@type': 'Country', name: 'United States' },
-      { '@type': 'Country', name: 'United Kingdom' },
-      { '@type': 'Country', name: 'Canada' },
+      ...markets.map(m => ({ '@type': 'Country', name: m.country })),
       { '@type': 'Place', name: 'Worldwide' },
     ],
     hasOfferCatalog: {

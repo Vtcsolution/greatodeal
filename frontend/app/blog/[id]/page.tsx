@@ -21,7 +21,7 @@ async function getBlog(idOrSlug: string) {
 const blogUrl = (blog: { slug?: string; _id: string }) => `https://greatodeal.com/blog/${blog.slug || blog._id}`;
 
 const blogImage = (image?: string) =>
-  !image ? 'https://greatodeal.com/images/logo.png' : image.startsWith('http') ? image : `${API_BASE}${image}`;
+  !image ? 'https://greatodeal.com/opengraph-image' : image.startsWith('http') ? image : `${API_BASE}${image}`;
 
 export async function generateMetadata({ params }: { params: { id: string } }): Promise<Metadata> {
   const blog = await getBlog(params.id);
@@ -55,7 +55,7 @@ export async function generateMetadata({ params }: { params: { id: string } }): 
   return {
     title: 'Blog Post | Greatodeal',
     description: 'Read the latest technology insights from Greatodeal.',
-    twitter: { card: 'summary', images: ['https://greatodeal.com/images/logo.png'] },
+    twitter: { card: 'summary_large_image', images: ['https://greatodeal.com/opengraph-image'] },
   };
 }
 

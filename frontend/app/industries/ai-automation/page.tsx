@@ -24,13 +24,13 @@ export const metadata: Metadata = {
     title: 'AI Automation Solutions | Agentic Workflows | Greatodeal',
     description: 'Agentic AI automation that connects scattered tools into one operational system, with full audit logging on every automated action.',
     url: 'https://greatodeal.com/industries/ai-automation',
-    images: [{ url: 'https://greatodeal.com/images/logo.png', width: 512, height: 512, alt: 'Greatodeal AI Automation Solutions' }],
+    images: [{ url: 'https://greatodeal.com/opengraph-image', width: 1200, height: 630, alt: 'Greatodeal AI Automation Solutions' }],
   },
   twitter: {
-    card: 'summary',
+    card: 'summary_large_image',
     title: 'AI Automation Solutions | Agentic Workflows | Greatodeal',
     description: 'Agentic AI automation that connects scattered tools into one operational system, with full audit logging on every automated action.',
-    images: ['https://greatodeal.com/images/logo.png'],
+    images: ['https://greatodeal.com/opengraph-image'],
   },
   alternates: { canonical: 'https://greatodeal.com/industries/ai-automation' },
 };

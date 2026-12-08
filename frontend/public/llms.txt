@@ -24,6 +24,19 @@
 - [SaaS Development](https://greatodeal.com/services/saas-development): MVP development, multi-tenant architecture, subscription billing, and AI-native SaaS.
 - [Mobile App Development](https://greatodeal.com/services/mobile-app-development): iOS, Android, and React Native apps with AI features.
 - [Hire AI Developers](https://greatodeal.com/services/hire-ai-developers): Dedicated AI/LLM engineers and full-stack developers on monthly engagements.
+- [AI Consulting](https://greatodeal.com/services/ai-consulting): AI readiness assessment, use-case prioritization, build-vs-buy guidance, proofs of concept, and AI governance.
+- [AI Integration Services](https://greatodeal.com/services/ai-integration-services): Adding ChatGPT, Claude, and custom AI features to existing CRMs, ERPs, help desks, and internal tools.
+- [RAG Development](https://greatodeal.com/services/rag-development): Retrieval-augmented generation systems that answer from a company's own documents with cited sources and permission-aware retrieval.
+- [MCP Server Development](https://greatodeal.com/services/mcp-server-development): Custom Model Context Protocol servers that let Claude, ChatGPT, and AI agents securely use a company's APIs, databases, and tools.
+- [n8n Workflow Automation](https://greatodeal.com/services/n8n-automation): Production workflows and AI agents on n8n, Make, and Zapier, including self-hosted n8n and migrations.
+- [MVP Development](https://greatodeal.com/services/mvp-development): Scoping, building, and launching web, mobile, and AI MVPs for startups and founders.
+- [Guides](https://greatodeal.com/guides): Plain-language buyer guides, each opening with a direct short answer:
+  - [How Much Does AI Agent Development Cost?](https://greatodeal.com/guides/ai-agent-development-cost)
+  - [How Much Does AI Automation Cost for a Small Business?](https://greatodeal.com/guides/ai-automation-cost-for-small-business)
+  - [n8n vs Zapier vs Make](https://greatodeal.com/guides/n8n-vs-zapier-vs-make)
+  - [RAG vs Fine-Tuning](https://greatodeal.com/guides/rag-vs-fine-tuning)
+  - [Agentic AI vs Generative AI](https://greatodeal.com/guides/agentic-ai-vs-generative-ai)
+  - [How to Choose an AI Development Company](https://greatodeal.com/guides/how-to-choose-an-ai-development-company)
 - [Industries](https://greatodeal.com/industries): The 8 sectors Greatodeal serves — Government, Healthcare, Fintech, Green Tech, Real Estate, AI Automation, Business Services, E-Commerce — each with its own dedicated page covering that sector's challenges, solutions, and compliance requirements.
 - [Work](https://greatodeal.com/work): Case studies of AI automation, CRM, and AI agent projects Greatodeal has delivered for real clients, including an AI-powered lead-generation CRM, a government contracting SaaS platform, and an AI/human hybrid consultation platform.
 - [Pricing](https://greatodeal.com/pricing): Pricing tiers for websites, AI agents, and custom software development.
@@ -58,6 +71,15 @@ A: Yes. Greatodeal builds custom AI agents, agentic automation, and AI chatbots 
 
 Q: Does Greatodeal build CRM and sales/lead automation systems?
 A: Yes. Examples include an AI-powered lead-generation CRM that finds, qualifies, and follows up with prospects automatically, and AI-driven call summarization and customer response systems.
+
+Q: Does Greatodeal build RAG systems and MCP servers?
+A: Yes. Greatodeal builds retrieval-augmented generation (RAG) systems that answer from a company's own documents with cited sources, and custom Model Context Protocol (MCP) servers that let AI assistants such as Claude and ChatGPT use a company's tools and data securely.
+
+Q: Does Greatodeal offer AI consulting and n8n automation?
+A: Yes. Greatodeal offers AI consulting (readiness assessments, use-case prioritization, proofs of concept) and builds workflow automation on n8n, Make, and Zapier, including self-hosted n8n and AI agents.
+
+Q: Who founded Greatodeal?
+A: Greatodeal was founded in 2020 by Zia Shafique (Muhammad Zia ul Rehman), who leads the company as CEO.
 
 Q: How can someone contact Greatodeal or request a demo?
 A: Via the contact form at greatodeal.com/contact, by email at sales@greatodeal.com, or via WhatsApp at +92-301-1060841. Greatodeal replies within 24 hours.
