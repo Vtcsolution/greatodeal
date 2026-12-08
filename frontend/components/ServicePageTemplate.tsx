@@ -45,7 +45,7 @@ export default function ServicePageTemplate({ page }: { page: ServicePage }) {
             <span className="mx-2">/</span>
             <span className="text-[#aaa]">{page.name}</span>
           </nav>
-          <div className="max-w-4xl">
+          <div className="max-w-4xl hero-rise">
             <div className="inline-flex items-center gap-2 px-4 py-2 bg-white/[0.03] border border-white/[0.06] rounded-full text-sm text-[#6EE7B7] mb-8">
               {page.eyebrow}
             </div>
@@ -73,13 +73,13 @@ export default function ServicePageTemplate({ page }: { page: ServicePage }) {
       {/* OFFERINGS */}
       <section className="py-24 bg-[#060606] border-y border-white/[0.04]">
         <div className="container max-w-[1920px]">
-          <h2 className="text-3xl sm:text-4xl font-bold mb-12 tracking-tight text-center">{page.offeringsTitle}</h2>
+          <h2 data-reveal className="text-3xl sm:text-4xl font-bold mb-12 tracking-tight text-center">{page.offeringsTitle}</h2>
           <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-5">
-            {page.offerings.map(o => {
+            {page.offerings.map((o, i) => {
               const Icon = o.icon;
               return (
-                <div key={o.title} className="bg-white/[0.02] p-7 rounded-2xl border border-white/[0.04] hover:border-[#6EE7B7]/15 transition-all duration-700 h-full">
-                  <div className="w-12 h-12 rounded-xl bg-[#6EE7B7]/[0.06] border border-[#6EE7B7]/[0.08] flex items-center justify-center mb-5">
+                <div key={o.title} data-reveal data-reveal-delay={(i % 3) * 90} className="group card-lift bg-white/[0.02] p-7 rounded-2xl border border-white/[0.04] hover:border-[#6EE7B7]/20 h-full">
+                  <div className="w-12 h-12 rounded-xl bg-[#6EE7B7]/[0.06] border border-[#6EE7B7]/[0.08] flex items-center justify-center mb-5 transition-all duration-500 group-hover:bg-[#6EE7B7]/[0.12] group-hover:scale-110">
                     <Icon className="w-5 h-5 text-[#6EE7B7]" />
                   </div>
                   <h3 className="font-bold text-white mb-2 tracking-tight">{o.title}</h3>
@@ -94,10 +94,10 @@ export default function ServicePageTemplate({ page }: { page: ServicePage }) {
       {/* USE CASES */}
       <section className="py-24 bg-[#090909]">
         <div className="container max-w-[1920px]">
-          <h2 className="text-3xl sm:text-4xl font-bold mb-12 tracking-tight">{page.useCasesTitle}</h2>
+          <h2 data-reveal className="text-3xl sm:text-4xl font-bold mb-12 tracking-tight">{page.useCasesTitle}</h2>
           <ul className="grid md:grid-cols-2 gap-3">
-            {page.useCases.map(u => (
-              <li key={u} className="flex items-center gap-3 p-3 rounded-xl">
+            {page.useCases.map((u, i) => (
+              <li key={u} data-reveal data-reveal-delay={(i % 2) * 80} className="flex items-center gap-3 p-4 rounded-xl bg-white/[0.015] border border-white/[0.04] hover:border-[#6EE7B7]/15 hover:bg-white/[0.03]">
                 <CheckCircle className="w-4 h-4 text-[#6EE7B7] shrink-0" />
                 <span className="text-base text-[#ccc]">{u}</span>
               </li>
@@ -109,12 +109,12 @@ export default function ServicePageTemplate({ page }: { page: ServicePage }) {
       {/* PROCESS */}
       <section className="py-24 bg-[#060606] border-y border-white/[0.04]">
         <div className="container max-w-[1920px]">
-          <h2 className="text-3xl sm:text-4xl font-bold mb-12 tracking-tight text-center">How We Deliver {page.name}</h2>
+          <h2 data-reveal className="text-3xl sm:text-4xl font-bold mb-12 tracking-tight text-center">How We Deliver {page.name}</h2>
           <ol className="grid md:grid-cols-2 lg:grid-cols-4 gap-5">
             {processSteps.map((s, i) => {
               const Icon = s.icon;
               return (
-                <li key={s.title} className="bg-white/[0.02] p-7 rounded-2xl border border-white/[0.04] h-full">
+                <li key={s.title} data-reveal data-reveal-delay={i * 90} className="card-lift bg-white/[0.02] p-7 rounded-2xl border border-white/[0.04] hover:border-[#6EE7B7]/20 h-full">
                   <div className="flex items-center gap-3 mb-4">
                     <span className="font-mono text-sm text-[#6EE7B7]">0{i + 1}</span>
                     <Icon className="w-5 h-5 text-[#6EE7B7]" />
@@ -132,7 +132,7 @@ export default function ServicePageTemplate({ page }: { page: ServicePage }) {
       <section className="py-24 bg-[#090909]">
         <div className="container max-w-[1920px] grid lg:grid-cols-2 gap-16">
           <div>
-            <h2 className="text-3xl sm:text-4xl font-bold mb-8 tracking-tight">Why Choose Greatodeal</h2>
+            <h2 data-reveal className="text-3xl sm:text-4xl font-bold mb-8 tracking-tight">Why Choose Greatodeal</h2>
             <ul className="space-y-3">
               {whyUs.map(w => (
                 <li key={w} className="flex items-center gap-3">
@@ -143,10 +143,10 @@ export default function ServicePageTemplate({ page }: { page: ServicePage }) {
             </ul>
           </div>
           <div>
-            <h2 className="text-3xl sm:text-4xl font-bold mb-8 tracking-tight">Technologies We Use</h2>
+            <h2 data-reveal className="text-3xl sm:text-4xl font-bold mb-8 tracking-tight">Technologies We Use</h2>
             <div className="flex flex-wrap gap-2.5">
               {page.tech.map(t => (
-                <span key={t} className="px-4 py-2 bg-white/[0.02] border border-white/[0.04] rounded-xl text-sm text-[#999] font-medium">{t}</span>
+                <span key={t} className="px-4 py-2 bg-white/[0.02] border border-white/[0.04] rounded-xl text-sm text-[#999] font-medium transition-colors duration-300 hover:border-[#6EE7B7]/25 hover:text-white">{t}</span>
               ))}
             </div>
             <p className="text-base text-[#999] mt-8">
@@ -167,12 +167,12 @@ export default function ServicePageTemplate({ page }: { page: ServicePage }) {
       {/* RELATED SERVICES */}
       <section className="py-20 bg-[#090909]">
         <div className="container max-w-[1920px]">
-          <h2 className="text-2xl sm:text-3xl font-bold tracking-tight text-center mb-10">Related Services</h2>
+          <h2 data-reveal className="text-2xl sm:text-3xl font-bold tracking-tight text-center mb-10">Related Services</h2>
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
             {related.map(r => (
-              <Link key={r.slug} href={`/services/${r.slug}`} className="group bg-white/[0.02] p-6 rounded-2xl border border-white/[0.04] hover:border-[#6EE7B7]/20 transition-all duration-500">
+              <Link key={r.slug} href={`/services/${r.slug}`} data-reveal className="group card-lift bg-white/[0.02] p-6 rounded-2xl border border-white/[0.04] hover:border-[#6EE7B7]/20">
                 <span className="flex items-center justify-between font-semibold text-white/90 group-hover:text-white">
-                  {r.name} <ArrowUpRight className="w-4 h-4 text-[#6EE7B7]" />
+                  {r.name} <ArrowUpRight className="w-4 h-4 text-[#6EE7B7] transition-transform duration-500 group-hover:translate-x-0.5 group-hover:-translate-y-0.5" />
                 </span>
                 <span className="block text-sm text-[#888] mt-2">{r.h1Accent}</span>
               </Link>
@@ -180,12 +180,12 @@ export default function ServicePageTemplate({ page }: { page: ServicePage }) {
           </div>
           {relatedGuides.length > 0 && (
             <>
-              <h2 className="text-2xl sm:text-3xl font-bold tracking-tight text-center mt-16 mb-10">Guides</h2>
+              <h2 data-reveal className="text-2xl sm:text-3xl font-bold tracking-tight text-center mt-16 mb-10">Guides</h2>
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
                 {relatedGuides.map(g => (
-                  <Link key={g.slug} href={`/guides/${g.slug}`} className="group bg-white/[0.02] p-6 rounded-2xl border border-white/[0.04] hover:border-[#6EE7B7]/20 transition-all duration-500">
+                  <Link key={g.slug} href={`/guides/${g.slug}`} data-reveal className="group card-lift bg-white/[0.02] p-6 rounded-2xl border border-white/[0.04] hover:border-[#6EE7B7]/20">
                     <span className="flex items-center justify-between gap-3 font-semibold text-white/90 group-hover:text-white">
-                      {g.title} <ArrowUpRight className="w-4 h-4 text-[#6EE7B7] shrink-0" />
+                      {g.title} <ArrowUpRight className="w-4 h-4 text-[#6EE7B7] shrink-0 transition-transform duration-500 group-hover:translate-x-0.5 group-hover:-translate-y-0.5" />
                     </span>
                   </Link>
                 ))}
@@ -197,7 +197,7 @@ export default function ServicePageTemplate({ page }: { page: ServicePage }) {
 
       {/* CTA */}
       <section className="relative py-28 overflow-hidden border-t border-white/[0.04]">
-        <div className="container max-w-[1920px] relative z-10 text-center max-w-3xl mx-auto">
+        <div data-reveal className="container max-w-[1920px] relative z-10 text-center max-w-3xl mx-auto">
           <h2 className="text-3xl sm:text-4xl lg:text-5xl font-bold mb-6 leading-[1.15] tracking-tight">
             Ready to Start Your {page.name} Project?
           </h2>

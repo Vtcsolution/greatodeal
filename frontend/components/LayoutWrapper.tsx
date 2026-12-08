@@ -5,6 +5,7 @@ import dynamic from 'next/dynamic';
 import { usePathname } from 'next/navigation';
 import Navbar from './Navbar';
 import Footer from './Footer';
+import ScrollReveal from './ui/ScrollReveal';
 
 const ParticleBackground = dynamic(() => import('./ui/ParticleBackground'), { ssr: false });
 const AnalyticsTracker = dynamic(() => import('./AnalyticsTracker'), { ssr: false });
@@ -29,6 +30,7 @@ export default function LayoutWrapper({ children }: { children: React.ReactNode 
           <CookieConsent />
         </>
       )}
+      {!isAdmin && <ScrollReveal key={pathname} />}
       <main className="relative z-10">{children}</main>
       {!isAdmin && <Footer />}
     </>
