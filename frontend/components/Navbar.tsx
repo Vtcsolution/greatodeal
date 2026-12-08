@@ -217,7 +217,7 @@ export default function Navbar() {
                   </button>
                 </div>
                 <div className="p-4">
-                  <p className="text-sm text-white/85 leading-relaxed mb-3.5">Hi! 👋 How can we help you automate your business today?</p>
+                  <p className="text-sm text-white/85 leading-relaxed mb-3.5">Hi! How can we help you automate your business today?</p>
                   <div className="flex flex-wrap gap-1.5">
                     {chatQuickReplies.map(label => (
                       <button

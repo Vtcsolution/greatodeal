@@ -5,7 +5,7 @@ import Link from 'next/link';
 import { Mail, Phone, MapPin, Send, CheckCircle, ChevronDown, Search, X, Sparkles, Shield, Clock, Users } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { contactApi } from '@/lib/api';
-import { countryCodes as countries } from '@/lib/countryCodes';
+import { countryCodes as countries, isoCode } from '@/lib/countryCodes';
 import { usePageContent } from '@/hooks/usePageContent';
 
 const ease = [0.25, 0.1, 0.25, 1] as const;
@@ -167,7 +167,7 @@ export default function ContactClient() {
                         <div className="relative" ref={dropdownRef}>
                           <button type="button" onClick={() => setShowCountrySearch(!showCountrySearch)}
                             className="flex items-center gap-2 px-4 py-4 bg-[#0D0D0D] border border-white/[0.08] rounded-xl hover:border-[#6EE7B7]/30 transition-all duration-500 whitespace-nowrap text-base">
-                            <span className="text-lg">{selectedCountry.flag}</span><span>{formData.countryCode}</span><ChevronDown className="w-4 h-4 text-white/40" />
+                            <span className="inline-flex items-center justify-center min-w-[2rem] px-1.5 py-0.5 rounded-md border border-white/[0.1] bg-white/[0.04] font-mono text-[11px] font-bold tracking-wide text-white/70">{isoCode(selectedCountry.flag)}</span><span>{formData.countryCode}</span><ChevronDown className="w-4 h-4 text-white/40" />
                           </button>
                           <AnimatePresence>
                             {showCountrySearch && (
@@ -182,7 +182,7 @@ export default function ContactClient() {
                                   {filteredCountries.map((c, i) => (
                                     <button key={i} type="button" onClick={() => { setFormData(p => ({ ...p, countryCode: c.code })); setShowCountrySearch(false); setSearchTerm(''); }}
                                       className="w-full flex items-center gap-3 px-4 py-3 hover:bg-white/[0.04] transition-colors text-left text-base">
-                                      <span className="text-lg">{c.flag}</span><span className="flex-1 text-white/80">{c.name}</span><span className="text-sm text-white/40">{c.code}</span>
+                                      <span className="inline-flex items-center justify-center min-w-[2rem] px-1.5 py-0.5 rounded-md border border-white/[0.1] bg-white/[0.04] font-mono text-[11px] font-bold tracking-wide text-white/70">{isoCode(c.flag)}</span><span className="flex-1 text-white/80">{c.name}</span><span className="text-sm text-white/40">{c.code}</span>
                                     </button>
                                   ))}
                                 </div>

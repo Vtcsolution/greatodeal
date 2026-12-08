@@ -210,3 +210,7 @@ const rest: CountryCode[] = [
 ];
 
 export const countryCodes: CountryCode[] = [...featured, ...rest];
+
+/** Two-letter country code (e.g. "PK") derived from the flag, shown as a neutral badge instead of the emoji. */
+export const isoCode = (flag: string) =>
+  Array.from(flag).map(ch => String.fromCharCode((ch.codePointAt(0) || 0) - 0x1f1e6 + 65)).join('');
