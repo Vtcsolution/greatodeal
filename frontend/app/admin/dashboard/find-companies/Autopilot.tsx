@@ -6,7 +6,7 @@ import { Loader2 } from 'lucide-react';
 import { BEST_PLACES, BestPlace } from './bestPlaces';
 import type { FinderSettings } from './EmailSettings';
 import PlacePicker, { PlaceValue, townWithState } from './PlacePicker';
-import { apiMessage, chip, clock, Counts, input, label, Option, panel, plainButton, primaryButton, RADIUS_CHOICES } from './shared';
+import { apiMessage, clock, Counts, input, label, Option, panel, plainButton, primaryButton, RADIUS_CHOICES } from './shared';
 
 const day = (value: string | null) => (value ? new Date(value).toLocaleDateString(undefined, { day: 'numeric', month: 'short' }) : '');
 const placeTown = (p: BestPlace) => (p.state ? `${p.town}, ${p.state}` : p.town);
@@ -25,7 +25,8 @@ interface Props {
  * time, with one follow-up. Off until the admin turns it on.
  */
 export default function Autopilot({ settings, types, counts, onChanged, onFill }: Props) {
-  const [picked, setPicked] = useState<string[]>([]);
+  const [kind, setKind] = useState('');
+  const picked = kind ? [kind] : types.map(t => t.id);
   const [place, setPlace] = useState<PlaceValue>({ country: '', state: '', town: '' });
   const [radiusKm, setRadiusKm] = useState(25);
   const [busy, setBusy] = useState(false);
@@ -110,7 +111,7 @@ export default function Autopilot({ settings, types, counts, onChanged, onFill }
         </p>
 
         {settings.places.length > 0 && (
-          <ul className="space-y-1.5 mb-4 max-h-[24rem] overflow-y-auto pr-1">
+          <ul className="space-y-1.5 mb-4">
             {settings.places.map(p => (
               <li key={p.id} className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1.5 px-3 py-2 bg-[#201f1a] border border-[#3a372f] rounded-xl text-[13.5px]">
                 <span className="min-w-0">
@@ -128,14 +129,15 @@ export default function Autopilot({ settings, types, counts, onChanged, onFill }
           </ul>
         )}
 
-        <label className={label}>Kinds of business (pick one or more)</label>
-        <div className="flex flex-wrap gap-2 mb-3">
-          {types.map(t => (
-            <button key={t.id} onClick={() => setPicked(p => (p.includes(t.id) ? p.filter(x => x !== t.id) : [...p, t.id]))} className={chip(picked.includes(t.id))}>{t.label}</button>
-          ))}
-        </div>
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-[1.2fr_1.2fr_1.2fr_0.7fr_auto] gap-3 items-end">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-[1.2fr_1.2fr_1.2fr_1.2fr_0.7fr_auto] gap-3 items-end">
           <PlacePicker value={place} onChange={setPlace} />
+          <div>
+            <label className={label}>Kind of business</label>
+            <select value={kind} onChange={e => setKind(e.target.value)} className={input}>
+              <option value="">All kinds</option>
+              {types.map(t => <option key={t.id} value={t.id}>{t.label}</option>)}
+            </select>
+          </div>
           <div>
             <label className={label}>Around</label>
             <select value={radiusKm} onChange={e => setRadiusKm(Number(e.target.value))} className={input}>
@@ -143,7 +145,7 @@ export default function Autopilot({ settings, types, counts, onChanged, onFill }
             </select>
           </div>
           <button onClick={addPicked} disabled={busy || picked.length === 0 || !place.country || !place.town.trim()} className={`${primaryButton} !h-10 !px-4`}>
-            {picked.length > 1 ? `Add ${picked.length} places` : 'Add place'}
+            Add place
           </button>
         </div>
         <p className="text-xs text-[#b3ae9f] mt-3">Each place is searched again every two weeks. Companies in Germany and Austria are found but never emailed.</p>

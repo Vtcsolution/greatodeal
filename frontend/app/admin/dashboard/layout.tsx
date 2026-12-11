@@ -62,10 +62,12 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
   if (!admin) return null;
 
   const page = currentPage(pathname);
+  // Find companies uses the warm dark look and a one-line top bar.
+  const finder = !!pathname?.startsWith('/admin/dashboard/find-companies');
 
   return (
     <NotificationProvider>
-      <div className="flex min-h-screen bg-[#0F0F0F]">
+      <div className={`flex min-h-screen ${finder ? 'bg-[#141410]' : 'bg-[#0F0F0F]'}`}>
         <AdminSidebar open={sidebarOpen} onClose={() => setSidebarOpen(false)} />
         <div className="flex-1 flex flex-col min-w-0">
           {/* Mobile top bar */}
@@ -77,7 +79,12 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
             <div className="ml-auto shrink-0"><NotificationBell /></div>
           </header>
           {/* Desktop top bar */}
-          <header className="hidden lg:flex sticky top-0 z-30 bg-[#0F0F0F]/85 backdrop-blur-md border-b border-white/[0.06] px-7 py-4 items-center justify-between">
+          <header className={`hidden lg:flex sticky top-0 z-30 backdrop-blur-md border-b px-7 py-4 items-center justify-between ${finder ? 'bg-[#141410]/90 border-[#3a372f]' : 'bg-[#0F0F0F]/85 border-white/[0.06]'}`}>
+            {finder ? (
+              <div className="min-w-0 text-[15px] text-[#b3ae9f]">
+                Admin <span className="mx-1.5">/</span> {page?.group || 'Overview'} <span className="mx-1.5">/</span> <span className="font-semibold text-[#f6f4ee]">Find companies</span>
+              </div>
+            ) : (
             <div className="min-w-0">
               <div className="flex items-center gap-1.5 text-[11px] text-white/35 font-medium">
                 <span>{page?.group || 'Overview'}</span>
@@ -86,6 +93,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
               </div>
               <h1 className="text-lg font-bold text-white tracking-tight mt-0.5">{page?.label || 'Dashboard'}</h1>
             </div>
+            )}
             <div className="flex items-center gap-3 shrink-0">
               <NotificationBell />
             </div>

@@ -78,7 +78,7 @@ export default function AdminSidebar({ open, onClose }: AdminSidebarProps) {
       )}
 
       <aside className={`
-        fixed top-0 left-0 z-50 h-full w-72 bg-[#141414] border-r border-white/[0.07] flex flex-col
+        fixed top-0 left-0 z-50 h-full w-72 bg-[#1b1a16] border-r border-white/[0.07] flex flex-col
         transition-transform duration-300 ease-in-out
         lg:sticky lg:top-0 lg:translate-x-0 lg:z-auto lg:h-screen
         ${open ? 'translate-x-0' : '-translate-x-full'}
@@ -112,11 +112,10 @@ export default function AdminSidebar({ open, onClose }: AdminSidebarProps) {
                     <Link key={href} href={href} onClick={onClose}
                       className={`relative flex items-center gap-3 pl-3.5 pr-3 py-2.5 rounded-xl text-sm font-medium transition-all
                         ${active
-                          ? 'bg-[#6EE7B7]/10 text-white'
+                          ? 'bg-[#3d8547] text-white'
                           : 'text-white/55 hover:bg-white/[0.04] hover:text-white/85'
                         }`}>
-                      {active && <span className="absolute left-0 top-1/2 -translate-y-1/2 w-[3px] h-5 rounded-full bg-[#6EE7B7]" />}
-                      <span className={`shrink-0 w-7 h-7 rounded-lg flex items-center justify-center transition-colors ${active ? 'bg-[#6EE7B7]/15 text-[#6EE7B7]' : 'bg-white/[0.04] text-white/40 group-hover:text-white/70'}`}>
+                      <span className={`shrink-0 w-7 h-7 rounded-lg flex items-center justify-center transition-colors ${active ? 'text-white' : 'bg-white/[0.04] text-white/40 group-hover:text-white/70'}`}>
                         <Icon className="w-4 h-4" />
                       </span>
                       <span className="truncate">{label}</span>

@@ -100,12 +100,14 @@ export default function FindForm({ types, sources, runningSearchId, preset, onOp
         ))}
       </div>
 
-      <label className={label}>Kind of business</label>
-      <div className="flex flex-wrap gap-2 mb-4">
-        {types.map(t => <button key={t.id} onClick={() => setBusinessType(t.id)} className={chip(businessType === t.id)}>{t.label}</button>)}
-      </div>
-
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-[1.2fr_1.2fr_1.2fr_0.8fr_auto] gap-3 items-end">
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-[1.2fr_1.2fr_1.2fr_1.2fr_0.8fr_auto] gap-3 items-end">
+        <div>
+          <label className={label}>Kind of business</label>
+          <select value={businessType} onChange={e => setBusinessType(e.target.value)} className={input}>
+            <option value="">Choose a kind</option>
+            {types.map(t => <option key={t.id} value={t.id}>{t.label}</option>)}
+          </select>
+        </div>
         <PlacePicker value={place} onChange={setPlace} />
         <div>
           <label className={label}>Around the town</label>

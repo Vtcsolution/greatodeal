@@ -75,7 +75,7 @@ export default function FindCompaniesPage() {
 
   if (view === 'emailed') {
     return (
-      <div className="max-w-[1100px] mx-auto text-[#f6f4ee]">
+      <div className="max-w-[1550px] mx-auto px-4 py-6 sm:px-6 lg:px-8 lg:py-8 text-[#f6f4ee]">
         <div className="flex flex-wrap items-end justify-between gap-3 mb-5">
           <div>
             <h1 className="text-xl font-medium">Emailed companies</h1>
@@ -91,7 +91,7 @@ export default function FindCompaniesPage() {
   }
 
   return (
-    <div className="max-w-[1100px] mx-auto text-[#f6f4ee]">
+    <div className="max-w-[1550px] mx-auto px-4 py-6 sm:px-6 lg:px-8 lg:py-8 text-[#f6f4ee]">
       <div className="flex flex-wrap items-end justify-between gap-3 mb-2">
         <div>
           <h1 className="text-xl font-medium">Find companies</h1>
