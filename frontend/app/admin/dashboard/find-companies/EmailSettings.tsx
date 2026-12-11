@@ -18,8 +18,8 @@ export interface FinderSettings {
 }
 
 /** The pitch email: subject, text, follow-up text and the postal address shown in every footer. */
-export default function EmailSettings({ settings, onSaved }: { settings: FinderSettings; onSaved: () => void }) {
-  const [open, setOpen] = useState(!settings.postalAddress);
+export default function EmailSettings({ settings, onSaved, startOpen = false }: { settings: FinderSettings; onSaved: () => void; startOpen?: boolean }) {
+  const [open, setOpen] = useState(startOpen || !settings.postalAddress);
   const [form, setForm] = useState({
     subject: settings.subject,
     body: settings.body,

@@ -1,4 +1,5 @@
 // Shared looks and small helpers for the "Find companies" admin pages.
+import { countryCodes } from '@/lib/countryCodes';
 
 export const input = 'w-full px-4 py-3 bg-[#0D0D0D] border border-white/10 rounded-xl text-sm text-white placeholder-white/30 outline-none focus:border-[#6EE7B7]/40 focus:ring-2 focus:ring-[#6EE7B7]/20 transition-all';
 export const label = 'block text-xs font-medium text-white/50 mb-2';
@@ -13,6 +14,14 @@ export interface Option {
   id: string;
   label: string;
 }
+
+export interface SourceOption extends Option {
+  needsKey: boolean;
+  note: string;
+  ready: boolean;
+}
+
+export const COUNTRY_NAMES: string[] = Array.from(new Set(countryCodes.map((c) => c.name)));
 
 export interface Signals {
   liveChat: boolean;
