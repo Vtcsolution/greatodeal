@@ -6,6 +6,8 @@ import MailboxState from '../models/MailboxState';
 import { notify } from '../utils/notify';
 import { emitToAdmins } from './../utils/socket';
 import { sendWhatsAppAlert } from '../utils/whatsapp';
+import { pgConfigured } from '../config/pg';
+import { markCompanyReplied } from './companyFinder/pgOutreach';
 
 // On the very first poll ever for a folder, fetch this many of the most
 // recent existing messages instead of starting from a blank slate — a
@@ -111,6 +113,11 @@ const processFolder = async (client: ImapFlow, config: FolderConfig): Promise<vo
         date,
         contactId: contact?._id,
       });
+
+      // "Find companies": a reply from a company we emailed marks it as replied.
+      if (key === 'inbox' && fromAddr && pgConfigured()) {
+        await markCompanyReplied(fromAddr, date instanceof Date ? date : new Date(date)).catch((err) => console.error('Company reply check error:', err?.message || err));
+      }
 
       if (!isBackfill) emitToAdmins('mail:new', { folder: key, id: mailDoc._id, from: fromAddr, subject, date });
 

@@ -1,17 +1,53 @@
-import { Router } from 'express';
-import { getOptions, saveKey, removeKey, startSearch, getSearch, listCompanies, setPutAside } from '../controllers/companyFinderController';
+import { NextFunction, Request, Response, Router } from 'express';
+import { db, pgConfigured } from '../config/pg';
+import { ensureFinderSchema } from '../db/finderSchema';
+import {
+  getOptions, saveKey, removeKey, startSearch, getSearch, listCompanies, listEmailed, setPutAside, deleteCompany, setResult,
+  retryFollowUp, getSettings, saveSettings, previewEmail, sendTest, sendToCompanies, cancelSend, switchAutopilot, addPlace, removePlace,
+} from '../controllers/companyFinderController';
 import { adminAuth, requireFullAdmin } from '../middleware/adminAuth';
 
 // "Find companies": full admins only (it holds source keys and sends cold email).
 const router = Router();
 router.use(adminAuth, requireFullAdmin);
 
+// The feature keeps its data in PostgreSQL. Until that is set up, say so plainly.
+router.use(async (_req: Request, res: Response, next: NextFunction) => {
+  if (!pgConfigured()) {
+    res.status(503).json({ success: false, message: 'The company database is not set up yet. Add DATABASE_URL (PostgreSQL) on the server.' });
+    return;
+  }
+  try {
+    await ensureFinderSchema(db());
+    next();
+  } catch (err) {
+    console.error('companyFinder database error:', err instanceof Error ? err.message : 'unknown');
+    res.status(503).json({ success: false, message: 'The company database (PostgreSQL) cannot be reached right now.' });
+  }
+});
+
 router.get('/options', getOptions);
 router.put('/keys/:source', saveKey);
 router.delete('/keys/:source', removeKey);
 router.post('/searches', startSearch);
 router.get('/searches/:id', getSearch);
+
+router.get('/settings', getSettings);
+router.put('/settings', saveSettings);
+router.put('/autopilot', switchAutopilot);
+router.post('/autopilot/places', addPlace);
+router.delete('/autopilot/places/:placeId', removePlace);
+
 router.get('/', listCompanies);
+router.get('/emailed', listEmailed);
+router.post('/send', sendToCompanies);
+router.post('/cancel', cancelSend);
+
+router.get('/:id/preview', previewEmail);
+router.post('/:id/test', sendTest);
 router.put('/:id/put-aside', setPutAside);
+router.put('/:id/result', setResult);
+router.post('/:id/retry-follow-up', retryFollowUp);
+router.delete('/:id', deleteCompany);
 
 export default router;

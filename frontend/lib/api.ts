@@ -148,6 +148,19 @@ export const companyFinderApi = {
   getSearch: (id: string) => api.get(`/companies/searches/${id}`),
   list: (params: Record<string, unknown>) => api.get('/companies', { params }),
   setPutAside: (id: string, putAside: boolean) => api.put(`/companies/${id}/put-aside`, { putAside }),
+  remove: (id: string) => api.delete(`/companies/${id}`),
+  getSettings: () => api.get('/companies/settings'),
+  saveSettings: (data: Record<string, unknown>) => api.put('/companies/settings', data),
+  preview: (id: string, kind: 'first' | 'followup' = 'first') => api.get(`/companies/${id}/preview`, { params: { kind } }),
+  sendTest: (id: string, kind: 'first' | 'followup' = 'first') => api.post(`/companies/${id}/test`, { kind }),
+  send: (data: { ids: string[]; mode: 'now' | 'at' | 'best'; at?: string; followUp: boolean }) => api.post('/companies/send', data),
+  cancelSend: (ids: string[]) => api.post('/companies/cancel', { ids }),
+  listEmailed: (params: Record<string, unknown>) => api.get('/companies/emailed', { params }),
+  setResult: (id: string, result: string) => api.put(`/companies/${id}/result`, { result }),
+  retryFollowUp: (id: string) => api.post(`/companies/${id}/retry-follow-up`),
+  setAutopilot: (on: boolean) => api.put('/companies/autopilot', { on }),
+  addPlace: (data: Record<string, unknown>) => api.post('/companies/autopilot/places', data),
+  removePlace: (placeId: string) => api.delete(`/companies/autopilot/places/${placeId}`),
 };
 
 export const pageContentApi = {

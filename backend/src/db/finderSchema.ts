@@ -1,0 +1,193 @@
+import { Db } from '../config/pg';
+
+/**
+ * The PostgreSQL tables of "Find companies", as numbered migrations. Each one
+ * runs once and is recorded in finder_migrations. To change the tables later,
+ * add a new entry at the end; never edit one that has already run.
+ */
+
+const MIGRATIONS: Array<{ id: string; statements: string[] }> = [
+  {
+    id: '001_find_companies',
+    statements: [
+      `CREATE TABLE company_searches (
+        id INTEGER GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+        business_type TEXT NOT NULL,
+        town TEXT NOT NULL,
+        country TEXT NOT NULL,
+        radius_km REAL NOT NULL,
+        status TEXT NOT NULL DEFAULT 'running' CHECK (status IN ('running', 'done', 'failed')),
+        step TEXT NOT NULL DEFAULT 'Starting',
+        sources JSONB NOT NULL DEFAULT '[]',
+        found INTEGER NOT NULL DEFAULT 0,
+        added INTEGER NOT NULL DEFAULT 0,
+        merged INTEGER NOT NULL DEFAULT 0,
+        skipped_chains INTEGER NOT NULL DEFAULT 0,
+        error TEXT NOT NULL DEFAULT '',
+        lon DOUBLE PRECISION,
+        autopilot BOOLEAN NOT NULL DEFAULT false,
+        created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+        updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+      )`,
+
+      // One company is one row, forever.
+      `CREATE TABLE companies (
+        id INTEGER GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+        name TEXT NOT NULL,
+        name_provisional BOOLEAN NOT NULL DEFAULT false,
+        address TEXT NOT NULL DEFAULT '',
+        town TEXT NOT NULL DEFAULT '',
+        country TEXT NOT NULL DEFAULT '',
+        country_code TEXT NOT NULL DEFAULT '',
+        phone TEXT NOT NULL DEFAULT '',
+        website TEXT NOT NULL DEFAULT '',
+        business_type TEXT NOT NULL DEFAULT '',
+        sources JSONB NOT NULL DEFAULT '[]',
+        search_id INTEGER REFERENCES company_searches (id) ON DELETE SET NULL,
+
+        domain_key TEXT NOT NULL DEFAULT '',
+        phone_key TEXT NOT NULL DEFAULT '',
+        name_key TEXT NOT NULL DEFAULT '',
+
+        email TEXT NOT NULL DEFAULT '',
+        whatsapp TEXT NOT NULL DEFAULT '',
+        socials JSONB,
+        signals JSONB,
+        site_status TEXT NOT NULL DEFAULT 'pending' CHECK (site_status IN ('pending', 'read', 'no_website', 'unreachable', 'blocked')),
+        site_error TEXT NOT NULL DEFAULT '',
+        site_tries INTEGER NOT NULL DEFAULT 0,
+        site_checked_at TIMESTAMPTZ,
+        site_next_try_at TIMESTAMPTZ,
+
+        stage TEXT NOT NULL DEFAULT 'to_send' CHECK (stage IN ('to_send', 'emailed')),
+        put_aside BOOLEAN NOT NULL DEFAULT false,
+        unsubscribed BOOLEAN NOT NULL DEFAULT false,
+        unsubscribed_at TIMESTAMPTZ,
+        unsub_token TEXT NOT NULL UNIQUE,
+
+        send_state TEXT NOT NULL DEFAULT 'none' CHECK (send_state IN ('none', 'queued', 'sending', 'failed')),
+        send_at TIMESTAMPTZ,
+        send_mode TEXT NOT NULL DEFAULT 'now' CHECK (send_mode IN ('now', 'at', 'best')),
+        send_error TEXT NOT NULL DEFAULT '',
+        send_started_at TIMESTAMPTZ,
+        queued_by TEXT NOT NULL DEFAULT '',
+        auto_queued_at TIMESTAMPTZ,
+        follow_up_wanted BOOLEAN NOT NULL DEFAULT false,
+        time_zone TEXT NOT NULL DEFAULT '',
+        emailed_at TIMESTAMPTZ,
+        first_subject TEXT NOT NULL DEFAULT '',
+        first_message_id TEXT NOT NULL DEFAULT '',
+
+        follow_up_state TEXT NOT NULL DEFAULT 'none' CHECK (follow_up_state IN ('none', 'queued', 'sending', 'sent', 'failed')),
+        follow_up_at TIMESTAMPTZ,
+        follow_up_sent_at TIMESTAMPTZ,
+        follow_up_error TEXT NOT NULL DEFAULT '',
+
+        opens INTEGER NOT NULL DEFAULT 0,
+        first_opened_at TIMESTAMPTZ,
+        clicks INTEGER NOT NULL DEFAULT 0,
+        first_clicked_at TIMESTAMPTZ,
+        result TEXT NOT NULL DEFAULT 'waiting' CHECK (result IN ('waiting', 'replied', 'meeting', 'won', 'not_interested')),
+        replied_at TIMESTAMPTZ,
+
+        created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+        updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+      )`,
+      // Database-level backstop for "one row per website": two rows can never share a domain.
+      `CREATE UNIQUE INDEX companies_domain_key_uq ON companies (domain_key) WHERE domain_key <> ''`,
+      `CREATE INDEX companies_phone_key_ix ON companies (phone_key) WHERE phone_key <> ''`,
+      `CREATE INDEX companies_name_key_ix ON companies (name_key) WHERE name_key <> ''`,
+      `CREATE INDEX companies_email_ix ON companies (email) WHERE email <> ''`,
+      `CREATE INDEX companies_list_ix ON companies (stage, created_at DESC)`,
+      `CREATE INDEX companies_send_queue_ix ON companies (send_at) WHERE send_state = 'queued'`,
+      `CREATE INDEX companies_follow_up_queue_ix ON companies (follow_up_at) WHERE follow_up_state = 'queued'`,
+      `CREATE INDEX companies_site_ix ON companies (site_status)`,
+      `CREATE INDEX companies_search_ix ON companies (search_id)`,
+
+      // One row per email sent. UNIQUE (company_id, kind) is the database-level
+      // backstop for "one first email per company, ever" and "one follow-up at
+      // most". ON DELETE RESTRICT: a company that has an email cannot be deleted.
+      `CREATE TABLE company_emails (
+        id INTEGER GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+        company_id INTEGER NOT NULL REFERENCES companies (id) ON DELETE RESTRICT,
+        kind TEXT NOT NULL CHECK (kind IN ('first', 'followup')),
+        track_id TEXT NOT NULL UNIQUE,
+        status TEXT NOT NULL DEFAULT 'sending' CHECK (status IN ('sending', 'sent')),
+        to_address TEXT NOT NULL DEFAULT '',
+        subject TEXT NOT NULL DEFAULT '',
+        body TEXT NOT NULL DEFAULT '',
+        links JSONB NOT NULL DEFAULT '[]',
+        message_id TEXT NOT NULL DEFAULT '',
+        sent_at TIMESTAMPTZ,
+        open_count INTEGER NOT NULL DEFAULT 0,
+        first_opened_at TIMESTAMPTZ,
+        last_opened_at TIMESTAMPTZ,
+        click_count INTEGER NOT NULL DEFAULT 0,
+        first_clicked_at TIMESTAMPTZ,
+        created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+        UNIQUE (company_id, kind)
+      )`,
+
+      // A single row of settings (id is always 1). Autopilot starts switched off.
+      `CREATE TABLE finder_settings (
+        id INTEGER PRIMARY KEY CHECK (id = 1),
+        subject TEXT NOT NULL DEFAULT '',
+        body TEXT NOT NULL DEFAULT '',
+        follow_up_body TEXT NOT NULL DEFAULT '',
+        follow_up_days INTEGER NOT NULL DEFAULT 4,
+        postal_address TEXT NOT NULL DEFAULT '',
+        autopilot_on BOOLEAN NOT NULL DEFAULT false,
+        updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+      )`,
+      `INSERT INTO finder_settings (id) VALUES (1)`,
+
+      // Source keys, encrypted before they are stored (services/companyFinder/secrets.ts).
+      `CREATE TABLE finder_keys (
+        source TEXT PRIMARY KEY,
+        secret TEXT NOT NULL,
+        updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+      )`,
+
+      `CREATE TABLE autopilot_places (
+        id INTEGER GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+        business_type TEXT NOT NULL,
+        town TEXT NOT NULL,
+        country TEXT NOT NULL,
+        radius_km REAL NOT NULL DEFAULT 10,
+        due_at TIMESTAMPTZ,
+        last_run_at TIMESTAMPTZ,
+        last_note TEXT NOT NULL DEFAULT '',
+        created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+      )`,
+      `CREATE UNIQUE INDEX autopilot_places_uq ON autopilot_places (business_type, lower(town), lower(country))`,
+    ],
+  },
+];
+
+let ready: Promise<void> | null = null;
+
+async function run(db: Db): Promise<void> {
+  await db.query('CREATE TABLE IF NOT EXISTS finder_migrations (id TEXT PRIMARY KEY, applied_at TIMESTAMPTZ NOT NULL DEFAULT now())');
+  const done = new Set((await db.query('SELECT id FROM finder_migrations')).rows.map((r) => r.id as string));
+  for (const migration of MIGRATIONS) {
+    if (done.has(migration.id)) continue;
+    // One batch: either the whole migration and its record are saved, or nothing is.
+    await db.exec([...migration.statements, `INSERT INTO finder_migrations (id) VALUES ('${migration.id}')`].join('; '));
+  }
+}
+
+/** Creates or updates the tables. Safe to call many times; it only does the work once. */
+export function ensureFinderSchema(db: Db): Promise<void> {
+  if (!ready) {
+    ready = run(db).catch((err) => {
+      ready = null; // let the next call try again
+      throw err;
+    });
+  }
+  return ready;
+}
+
+/** Tests start from an empty database each time. */
+export function forgetSchemaForTests(): void {
+  ready = null;
+}
