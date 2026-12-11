@@ -1,0 +1,40 @@
+import { db, pgConfigured } from '../../config/pg';
+import { ensureFinderSchema } from '../../db/finderSchema';
+import { autopilotTick } from './autopilot';
+import { sendQueueTick } from './pgOutreach';
+import { siteReadTick } from './siteWorker';
+
+/**
+ * Background work for "Find companies". Each tick catches its own errors: an
+ * unhandled rejection anywhere in this app takes the whole server down.
+ */
+
+const SITE_EVERY_MS = 30 * 1000;
+// The send queue sends one email per turn, so this is the pause between two emails.
+export const PAUSE_BETWEEN_EMAILS_MS = 45 * 1000;
+const AUTOPILOT_EVERY_MS = 5 * 60 * 1000;
+
+let started = false;
+
+export function startCompanyFinderWorkers(): void {
+  if (started) return;
+  started = true;
+
+  if (!pgConfigured()) {
+    console.log('Find companies is off: set DATABASE_URL (PostgreSQL) on the server to switch it on.');
+    return;
+  }
+
+  // Nothing runs until the tables are there.
+  const safely = (tick: () => Promise<void>, name: string) => () => {
+    ensureFinderSchema(db())
+      .then(tick)
+      .catch((err) => console.error(`companyFinder ${name} error:`, err instanceof Error ? err.message : 'unknown'));
+  };
+  setInterval(safely(siteReadTick, 'site reader'), SITE_EVERY_MS);
+  setInterval(safely(() => sendQueueTick(), 'send queue'), PAUSE_BETWEEN_EMAILS_MS);
+  setInterval(safely(autopilotTick, 'autopilot'), AUTOPILOT_EVERY_MS);
+  ensureFinderSchema(db())
+    .then(() => console.log('Find companies: PostgreSQL tables are ready.'))
+    .catch((err) => console.error('Find companies: PostgreSQL is not reachable:', err instanceof Error ? err.message : 'unknown'));
+}

@@ -28,6 +28,9 @@ import portfolioRoutes from './routes/portfolioRoutes';
 import pricingRoutes from './routes/pricingRoutes';
 import linkedinRoutes from './routes/linkedinRoutes';
 import pageContentRoutes from './routes/pageContentRoutes';
+import companyFinderRoutes from './routes/companyFinderRoutes';
+import companyMailRoutes from './routes/companyMailRoutes';
+import { startCompanyFinderWorkers } from './services/companyFinder/workers';
 import { initSocket } from './utils/socket';
 import { startFollowUpCron } from './services/followUpEngine';
 import { startImapPolling } from './services/imapService';
@@ -67,6 +70,8 @@ app.use('/api/portfolio', portfolioRoutes);
 app.use('/api/pricing', pricingRoutes);
 app.use('/api/linkedin', linkedinRoutes);
 app.use('/api/page-content', pageContentRoutes);
+app.use('/api/companies', companyFinderRoutes);
+app.use('/api/company-mail', companyMailRoutes);
 
 app.get('/api/health', (_req, res) => res.json({ status: 'OK', message: 'Greatodeal API running' }));
 
@@ -88,6 +93,7 @@ const server = httpServer.listen(PORT, () => {
   console.log(`🚀 Greatodeal Backend API running on port ${PORT}`);
   startFollowUpCron();
   startImapPolling();
+  startCompanyFinderWorkers();
 });
 
 server.on('error', (err: NodeJS.ErrnoException) => {

@@ -140,6 +140,38 @@ export const leadFinderApi = {
   getProspects: () => api.get('/lead-finder/prospects'),
 };
 
+export const companyFinderApi = {
+  getOptions: () => api.get('/companies/options'),
+  saveKey: (source: string, key: string) => api.put(`/companies/keys/${source}`, { key }),
+  removeKey: (source: string) => api.delete(`/companies/keys/${source}`),
+  startSearch: (data: Record<string, unknown>) => api.post('/companies/searches', data),
+  getSearch: (id: string) => api.get(`/companies/searches/${id}`),
+  list: (params: Record<string, unknown>) => api.get('/companies', { params }),
+  setPutAside: (id: string, putAside: boolean) => api.put(`/companies/${id}/put-aside`, { putAside }),
+  remove: (id: string) => api.delete(`/companies/${id}`),
+  getSettings: () => api.get('/companies/settings'),
+  saveSettings: (data: Record<string, unknown>) => api.put('/companies/settings', data),
+  preview: (id: string, kind: 'first' | 'followup' = 'first') => api.get(`/companies/${id}/preview`, { params: { kind } }),
+  sendTest: (id: string, kind: 'first' | 'followup' = 'first') => api.post(`/companies/${id}/test`, { kind }),
+  send: (data: { ids: string[]; mode: 'now' | 'at' | 'best'; at?: string; followUp: boolean }) => api.post('/companies/send', data),
+  cancelSend: (ids: string[]) => api.post('/companies/cancel', { ids }),
+  listEmailed: (params: Record<string, unknown>) => api.get('/companies/emailed', { params }),
+  setResult: (id: string, result: string) => api.put(`/companies/${id}/result`, { result }),
+  retryFollowUp: (id: string) => api.post(`/companies/${id}/retry-follow-up`),
+  setAutopilot: (on: boolean) => api.put('/companies/autopilot', { on }),
+  addPlace: (data: Record<string, unknown>) => api.post('/companies/autopilot/places', data),
+  removePlace: (placeId: string) => api.delete(`/companies/autopilot/places/${placeId}`),
+  searchPlaceAgain: (placeId: string) => api.post(`/companies/autopilot/places/${placeId}/search-again`),
+  getCounts: () => api.get('/companies/counts'),
+  geo: (params: { country?: string; state?: string }) => api.get('/companies/geo', { params }),
+  edit: (id: string, data: { name: string; email: string; phone: string; whatsapp: string }) => api.put(`/companies/${id}`, data),
+  readAgain: (id: string) => api.post(`/companies/${id}/read-again`),
+  setWhatsappSent: (id: string, sent: boolean) => api.put(`/companies/${id}/whatsapp-sent`, { sent }),
+  addByHand: (data: { website: string; country: string; email: string; name: string }) => api.post('/companies/add', data),
+  clearNotEmailed: () => api.post('/companies/clear'),
+  sendNext: (count: number, followUp: boolean) => api.post('/companies/send-next', { count, followUp }),
+};
+
 export const pageContentApi = {
   getPublic: (page: string) => api.get(`/page-content/public/${page}`),
   getAll: () => api.get('/page-content'),
