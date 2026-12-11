@@ -1,7 +1,7 @@
 import { Pool } from 'pg';
 
 /**
- * PostgreSQL connection for "Find companies". The address comes from the
+ * PostgreSQL connection for all of the site's data. The address comes from the
  * DATABASE_URL setting on the server (a PostgreSQL running on our own VPS),
  * for example: postgres://greatodeal:PASSWORD@127.0.0.1:5432/greatodeal
  */
@@ -36,6 +36,13 @@ export function db(): Db {
       await live.query(sql);
     },
   };
+}
+
+/** Closes the connections, so a one-off script can end. */
+export async function closePg(): Promise<void> {
+  const open = pool;
+  pool = null;
+  if (open) await open.end();
 }
 
 /** Tests put an in-process PostgreSQL here. */

@@ -9,6 +9,7 @@
     "start": "node dist/server.js",
     "seed:admin": "ts-node src/seedAdmin.ts",
     "seed:followups": "ts-node src/seedFollowUpTemplates.ts",
+    "migrate:postgres": "node dist/migrateMongoToPostgres.js",
     "test": "node -r ts-node/register/transpile-only --test \"src/**/*.test.ts\""
   },
   "dependencies": {
@@ -23,6 +24,7 @@
     "imapflow": "^1.0.171",
     "jsonwebtoken": "^9.0.2",
     "mailparser": "^3.7.1",
+    "mingo": "^6.7.2",
     "mongoose": "^8.3.1",
     "multer": "^1.4.5-lts.1",
     "node-cron": "^3.0.3",
