@@ -1,9 +1,9 @@
 'use client';
 
-import { useState } from 'react';
 import { companyFinderApi } from '@/lib/api';
 import { Loader2 } from 'lucide-react';
-import { BEST_PLACES, BestPlace } from './bestPlaces';
+import { Fragment, useState } from 'react';
+import { BEST_COUNTRIES, BEST_PLACES, BestPlace } from './bestPlaces';
 import type { FinderSettings } from './EmailSettings';
 import PlacePicker, { PlaceValue, townWithState } from './PlacePicker';
 import { apiMessage, clock, Counts, input, label, Option, panel, plainButton, primaryButton, RADIUS_CHOICES } from './shared';
@@ -81,7 +81,7 @@ export default function Autopilot({ settings, types, counts, onChanged, onFill }
   });
 
   const addPicked = () => addMany(picked.map(businessType => ({ businessType, country: place.country, town: townWithState(place), radiusKm })));
-  const addBest = (list: BestPlace[]) => addMany(list.map(p => ({ businessType: p.type, country: p.country, town: placeTown(p), radiusKm: 25 })));
+  const addBest = (list: BestPlace[]) => addMany(list.map(p => ({ businessType: p.type, country: p.country, town: placeTown(p), radiusKm: p.km || 25 })));
 
   return (
     <>
@@ -153,35 +153,46 @@ export default function Autopilot({ settings, types, counts, onChanged, onFill }
 
       <details className={`${panel} mb-4`}>
         <summary className="px-4 py-3 text-[15px] font-semibold text-[#f6f4ee] cursor-pointer select-none">
-          Best places to search ({BEST_PLACES.length}): <span className="font-normal text-[#e2ded2]">one click fills Find companies or adds to Autopilot</span>
+          Best countries, kinds of business, cities and areas ({BEST_PLACES.length}): <span className="font-normal text-[#e2ded2]">one click fills Find companies or adds to Autopilot</span>
         </summary>
         <div className="px-4 pb-4">
           <div className="flex flex-wrap items-center gap-3 mb-3 text-[13px] text-[#e2ded2]">
             <button onClick={() => addBest(missing)} disabled={busy || missing.length === 0} className={missing.length === 0 ? plainButton : primaryButton}>
               {missing.length === 0 ? 'All are in Autopilot' : `Add all ${missing.length} to Autopilot`}
             </button>
-            Then press Turn on in the Autopilot box. Emails go at each company's own best time.
+            Then press Turn on in the Autopilot box. Emails go at each company's own best time. These are a starting guess: keep the ones that get opens and replies.
           </div>
           <div className="overflow-x-auto">
             <table className="w-full text-[13.5px]">
               <thead>
                 <tr className="text-left text-[11.5px] font-semibold tracking-wide text-[#8c8779] uppercase">
-                  <th className="py-1.5 pr-3">Place</th><th className="py-1.5 pr-3">Kind of business</th><th className="py-1.5 pr-3">Why</th><th />
+                  <th className="py-1.5 pr-3">City or area</th><th className="py-1.5 pr-3">Kind of business</th><th className="py-1.5 pr-3">Why</th><th />
                 </tr>
               </thead>
               <tbody>
-                {BEST_PLACES.map(p => (
-                  <tr key={`${p.town}-${p.country}-${p.type}`} className="border-t border-[#3a372f]/60">
-                    <td className="py-2 pr-3"><span className="font-semibold text-[#f6f4ee]">{p.town}, {p.country}</span><span className="block text-xs text-[#b3ae9f]">{p.state}</span></td>
-                    <td className="py-2 pr-3 text-[#e2ded2]">{typeLabel(p.type)}</td>
-                    <td className="py-2 pr-3 text-[#b3ae9f]">{p.why}</td>
-                    <td className="py-2 text-right whitespace-nowrap">
-                      <button onClick={() => onFill(p)} className={`${plainButton} mr-2`}>Fill Find companies</button>
-                      {has(p)
-                        ? <span className="inline-flex items-center h-8 px-3 text-[13px] text-[#8fd18c]">In Autopilot</span>
-                        : <button onClick={() => addBest([p])} disabled={busy} className={plainButton}>Add to Autopilot</button>}
-                    </td>
-                  </tr>
+                {BEST_COUNTRIES.map(c => (
+                  <Fragment key={c.country}>
+                    <tr className="border-t border-[#3a372f]">
+                      <td colSpan={4} className="pt-4 pb-2">
+                        <span className="text-[15px] font-semibold text-[#f6f4ee]">{c.country}</span>
+                        <span className="text-[#b3ae9f] ml-2.5">{c.why}</span>
+                        <span className="block text-[#e2ded2] mt-0.5">Best kinds: {c.kinds.map(typeLabel).join(', ')}</span>
+                      </td>
+                    </tr>
+                    {BEST_PLACES.filter(p => p.country === c.country).map(p => (
+                      <tr key={`${p.town}-${p.type}`} className="border-t border-[#3a372f]/60">
+                        <td className="py-2 pr-3"><span className="font-semibold text-[#f6f4ee]">{p.town}</span><span className="block text-xs text-[#b3ae9f]">{[p.state, `${p.km || 25} km`].filter(Boolean).join(' · ')}</span></td>
+                        <td className="py-2 pr-3 text-[#e2ded2]">{typeLabel(p.type)}</td>
+                        <td className="py-2 pr-3 text-[#b3ae9f]">{p.why}</td>
+                        <td className="py-2 text-right whitespace-nowrap">
+                          <button onClick={() => onFill(p)} className={`${plainButton} mr-2`}>Fill Find companies</button>
+                          {has(p)
+                            ? <span className="inline-flex items-center h-8 px-3 text-[13px] text-[#8fd18c]">In Autopilot</span>
+                            : <button onClick={() => addBest([p])} disabled={busy} className={plainButton}>Add to Autopilot</button>}
+                        </td>
+                      </tr>
+                    ))}
+                  </Fragment>
                 ))}
               </tbody>
             </table>

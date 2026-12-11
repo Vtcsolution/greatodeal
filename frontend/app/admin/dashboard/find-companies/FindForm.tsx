@@ -12,7 +12,7 @@ interface SearchJob {
   found: number; added: number; merged: number; skippedChains: number; error: string;
 }
 
-export interface Preset { place: PlaceValue; type: string; nonce: number }
+export interface Preset { place: PlaceValue; type: string; km: number; nonce: number }
 
 const RUN_LABEL: Record<string, string> = { waiting: 'Waiting', running: 'Searching', done: 'Done', busy: 'Busy', failed: 'Failed' };
 const RUN_COLOR: Record<string, string> = { waiting: 'text-[#b3ae9f]', running: 'text-[#8fd18c]', done: 'text-[#8fd18c]', busy: 'text-amber-400', failed: 'text-[#e0705f]' };
@@ -64,6 +64,7 @@ export default function FindForm({ types, sources, runningSearchId, preset, onOp
     if (!preset) return;
     setPlace(preset.place);
     setBusinessType(preset.type);
+    setRadiusKm(preset.km);
   }, [preset]);
 
   const running = job?.status === 'running';

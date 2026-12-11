@@ -69,7 +69,7 @@ export default function FindCompaniesPage() {
   };
 
   const fill = (place: BestPlace) => {
-    setPreset({ place: { country: place.country, state: place.state, town: place.town }, type: place.type, nonce: Date.now() });
+    setPreset({ place: { country: place.country, state: place.state, town: place.town }, type: place.type, km: place.km || 25, nonce: Date.now() });
     setTimeout(() => document.getElementById('find-form')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 50);
   };
 
