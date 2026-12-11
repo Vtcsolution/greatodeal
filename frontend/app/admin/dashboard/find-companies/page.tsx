@@ -1,32 +1,29 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { companyFinderApi } from '@/lib/api';
-import { AlertTriangle, Bot, Building2, Loader2, MailCheck, Settings } from 'lucide-react';
+import { AlertTriangle, ArrowLeft, ArrowRight, Loader2 } from 'lucide-react';
 import Autopilot from './Autopilot';
 import Companies from './Companies';
 import Emailed from './Emailed';
 import type { FinderSettings } from './EmailSettings';
 import Setup from './Setup';
-import { apiMessage, errorBox, Option, SourceOption } from './shared';
+import { apiMessage, errorBox, noteBox, Option, panel, SourceOption } from './shared';
 
-const TABS = [
-  { id: 'autopilot', label: 'Autopilot', icon: Bot },
-  { id: 'companies', label: 'Companies', icon: Building2 },
-  { id: 'emailed', label: 'Emailed', icon: MailCheck },
-  { id: 'setup', label: 'Setup', icon: Settings },
-] as const;
-type TabId = (typeof TABS)[number]['id'];
+interface Totals { toSend: number; reading: number; queued: number; failed: number; emailed: number }
 
-/** Find companies: everything in one place, one tab at a time. */
+/** Find companies: autopilot, search and the list on one page; emailed companies one click away. */
 export default function FindCompaniesPage() {
-  const [tab, setTab] = useState<TabId>('autopilot');
+  const [view, setView] = useState<'main' | 'emailed'>('main');
   const [types, setTypes] = useState<Option[]>([]);
   const [sources, setSources] = useState<SourceOption[]>([]);
   const [settings, setSettings] = useState<FinderSettings | null>(null);
   const [runningSearchId, setRunningSearchId] = useState<string | null>(null);
+  const [totals, setTotals] = useState<Totals | null>(null);
+  const [setupOpen, setSetupOpen] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  const setupRef = useRef<HTMLDetailsElement>(null);
 
   const loadOptions = useCallback(async () => {
     const res = await companyFinderApi.getOptions();
@@ -40,53 +37,102 @@ export default function FindCompaniesPage() {
     setSettings(res.data.data);
   }, []);
 
+  const loadTotals = useCallback(async () => {
+    const [toSend, emailed] = await Promise.all([
+      companyFinderApi.list({ filter: 'all', page: 1, pageSize: 1 }),
+      companyFinderApi.listEmailed({ filter: 'all', page: 1, pageSize: 1 }),
+    ]);
+    setTotals({ toSend: toSend.data.data.total, ...toSend.data.data.counts, emailed: emailed.data.data.stats.sent });
+  }, []);
+
   useEffect(() => {
-    const asked = new URLSearchParams(window.location.search).get('tab');
-    if (TABS.some(t => t.id === asked)) setTab(asked as TabId);
-    Promise.all([loadOptions(), loadSettings()])
+    if (new URLSearchParams(window.location.search).get('tab') === 'emailed') setView('emailed');
+    Promise.all([loadOptions(), loadSettings(), loadTotals()])
       .catch(err => setError(apiMessage(err, 'Could not load Find companies.')))
       .finally(() => setLoading(false));
-  }, [loadOptions, loadSettings]);
+    const timer = setInterval(() => { loadTotals().catch(() => undefined); }, 30000);
+    return () => clearInterval(timer);
+  }, [loadOptions, loadSettings, loadTotals]);
 
-  const open = (id: TabId) => {
-    setTab(id);
-    window.history.replaceState(null, '', id === 'autopilot' ? window.location.pathname : `${window.location.pathname}?tab=${id}`);
+  const show = (next: 'main' | 'emailed') => {
+    setView(next);
+    window.history.replaceState(null, '', next === 'emailed' ? `${window.location.pathname}?tab=emailed` : window.location.pathname);
+    window.scrollTo({ top: 0 });
   };
 
-  const refreshSettings = () => { loadSettings().catch(() => undefined); };
+  const openSetup = () => {
+    setSetupOpen(true);
+    setTimeout(() => setupRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 50);
+  };
+
+  const refreshSettings = () => { loadSettings().catch(() => undefined); loadTotals().catch(() => undefined); };
   const refreshOptions = () => { loadOptions().catch(() => undefined); };
+  const strong = 'font-semibold text-[#f6f4ee]';
+
+  if (view === 'emailed') {
+    return (
+      <div className="max-w-[1100px] mx-auto text-[#f6f4ee]">
+        <div className="flex flex-wrap items-end justify-between gap-3 mb-5">
+          <div>
+            <h1 className="text-xl font-medium">Emailed companies</h1>
+            <p className="text-sm text-[#b3ae9f]">Every company that got its email. It stays here for good and is never emailed a first time again.</p>
+          </div>
+          <button onClick={() => show('main')} className="inline-flex items-center gap-1.5 text-sm font-semibold text-[#8fd18c] hover:underline">
+            <ArrowLeft className="w-4 h-4" /> Find companies
+          </button>
+        </div>
+        <Emailed />
+      </div>
+    );
+  }
 
   return (
-    <div className="max-w-7xl mx-auto">
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-6">
-        <h1 className="text-2xl font-bold text-white">Find companies</h1>
-        <div className="flex gap-1 p-1 bg-[#161616] border border-white/10 rounded-xl overflow-x-auto" role="tablist">
-          {TABS.map(t => (
-            <button key={t.id} role="tab" aria-selected={tab === t.id} onClick={() => open(t.id)}
-              className={`flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-medium whitespace-nowrap transition-all ${tab === t.id ? 'bg-[#6EE7B7]/10 text-[#6EE7B7]' : 'text-white/60 hover:text-white'}`}>
-              <t.icon className="w-4 h-4" />
-              {t.label}
-              {t.id === 'autopilot' && settings && (
-                <span className={`w-2 h-2 rounded-full ${settings.autopilotOn ? 'bg-[#6EE7B7]' : 'bg-white/20'}`} aria-label={settings.autopilotOn ? 'on' : 'off'} />
-              )}
-            </button>
-          ))}
+    <div className="max-w-[1100px] mx-auto text-[#f6f4ee]">
+      <div className="flex flex-wrap items-end justify-between gap-3 mb-2">
+        <div>
+          <h1 className="text-xl font-medium">Find companies</h1>
+          <p className="text-sm text-[#b3ae9f]">Find independent businesses, read their websites, and email each one once.</p>
         </div>
+        <button onClick={() => show('emailed')} className="inline-flex items-center gap-1.5 text-sm font-semibold text-[#8fd18c] hover:underline">
+          Emailed companies{totals ? ` (${totals.emailed})` : ''} <ArrowRight className="w-4 h-4" />
+        </button>
       </div>
 
-      {error && <div className={`${errorBox} mb-6`}><AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" /><span>{error}</span></div>}
-      {loading && <div className="flex items-center justify-center py-16 text-white/40 text-sm gap-2"><Loader2 className="w-5 h-5 animate-spin" /> Loading</div>}
+      {totals && settings && (
+        <div className="text-sm text-[#e2ded2] space-y-1.5 mb-3">
+          <p>
+            <span className={strong}>{totals.queued}</span> waiting to send, one about every {settings.pauseSeconds} seconds (no daily limit) · <span className={strong}>{totals.reading}</span> websites being read · <span className={strong}>{totals.failed}</span> failed
+          </p>
+          <p>
+            <span className={strong}>{totals.toSend}</span> companies not emailed yet · <span className={strong}>{totals.emailed}</span> emailed in all
+          </p>
+        </div>
+      )}
 
-      {!loading && tab === 'autopilot' && settings && (
-        <Autopilot settings={settings} types={types} sources={sources} onChanged={refreshSettings} onOpenSetup={() => open('setup')} onOpenCompanies={() => open('companies')} />
+      {error && <div className={`${errorBox} mb-3`}><AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" /><span>{error}</span></div>}
+      {settings && !settings.postalAddress && (
+        <p className={`${noteBox} mb-3`}>
+          Add your business postal address in <button onClick={openSetup} className="underline hover:text-white">Settings and keys</button>. It goes under every email (the law in the US and others asks for it), and no email is sent without it.
+        </p>
       )}
-      {!loading && tab === 'companies' && (
-        <Companies types={types} sources={sources} settings={settings} runningSearchId={runningSearchId} onOpenSetup={() => open('setup')} />
+      {loading && <div className="flex items-center justify-center py-16 text-[#b3ae9f] text-sm gap-2"><Loader2 className="w-5 h-5 animate-spin" /> Loading</div>}
+
+      {!loading && settings && <Autopilot settings={settings} types={types} onChanged={refreshSettings} />}
+
+      {!loading && (
+        <details ref={setupRef} open={setupOpen} onToggle={e => setSetupOpen((e.target as HTMLDetailsElement).open)} className={`${panel} mb-4 scroll-mt-24`}>
+          <summary className="px-4 py-3 text-[15px] font-semibold cursor-pointer select-none">
+            Settings and keys <span className="font-normal text-[#b3ae9f]">(map keys, the email words, your postal address)</span>
+          </summary>
+          {settings && (
+            <div className="px-4 pb-4">
+              <Setup sources={sources} settings={settings} onKeysChanged={refreshOptions} onSettingsSaved={refreshSettings} />
+            </div>
+          )}
+        </details>
       )}
-      {!loading && tab === 'emailed' && <Emailed />}
-      {!loading && tab === 'setup' && settings && (
-        <Setup sources={sources} settings={settings} onKeysChanged={refreshOptions} onSettingsSaved={refreshSettings} />
-      )}
+
+      {!loading && <Companies types={types} sources={sources} settings={settings} runningSearchId={runningSearchId} onOpenSetup={openSetup} />}
     </div>
   );
 }

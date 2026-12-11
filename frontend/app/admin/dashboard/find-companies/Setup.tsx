@@ -4,7 +4,7 @@ import { useState } from 'react';
 import { companyFinderApi } from '@/lib/api';
 import { Check, ExternalLink, KeyRound, Loader2 } from 'lucide-react';
 import EmailSettings, { FinderSettings } from './EmailSettings';
-import { apiMessage, input, panel, plainButton, SourceOption } from './shared';
+import { apiMessage, input, panel, plainButton, primaryButton, SourceOption } from './shared';
 
 /** Where each key comes from, step by step. */
 const GUIDE: Record<string, { cost: string; link: string; linkLabel: string; steps: string[] }> = {
@@ -67,10 +67,10 @@ export default function Setup({ sources, settings, onKeysChanged, onSettingsSave
     <div>
       <div className={`${panel} p-4 sm:p-6 mb-6`}>
         <div className="flex items-center gap-3 mb-1">
-          <KeyRound className="w-5 h-5 text-[#6EE7B7]" />
-          <h2 className="text-base font-semibold text-white">Keys for finding companies</h2>
+          <KeyRound className="w-5 h-5 text-[#8fd18c]" />
+          <h2 className="text-base font-semibold text-[#f6f4ee]">Keys for finding companies</h2>
         </div>
-        <p className="text-sm text-white/50 mb-5">
+        <p className="text-sm text-[#b3ae9f] mb-5">
           OpenStreetMap works without a key, so you can start right away. Each extra source finds more companies. Sending email needs no key: it uses the site's own mailbox.
         </p>
 
@@ -79,20 +79,20 @@ export default function Setup({ sources, settings, onKeysChanged, onSettingsSave
             const guide = GUIDE[s.id];
             const value = values[s.id] || '';
             return (
-              <div key={s.id} className="p-4 bg-[#0D0D0D] border border-white/10 rounded-xl flex flex-col">
+              <div key={s.id} className="p-4 bg-[#201f1a] border border-[#3a372f] rounded-xl flex flex-col">
                 <div className="flex items-center justify-between gap-2 mb-1">
-                  <p className="text-sm font-semibold text-white">{s.label}</p>
+                  <p className="text-sm font-semibold text-[#f6f4ee]">{s.label}</p>
                   {s.ready
-                    ? <span className="flex items-center gap-1 text-xs text-emerald-400"><Check className="w-3.5 h-3.5" /> Key saved</span>
-                    : <span className="text-xs text-white/40">No key yet</span>}
+                    ? <span className="flex items-center gap-1 text-xs text-[#8fd18c]"><Check className="w-3.5 h-3.5" /> Key saved</span>
+                    : <span className="text-xs text-[#b3ae9f]">No key yet</span>}
                 </div>
                 {guide && (
                   <>
-                    <p className="text-xs text-white/40 mb-3">{guide.cost}</p>
-                    <ol className="list-decimal list-inside space-y-1 text-xs text-white/60 mb-3">
+                    <p className="text-xs text-[#b3ae9f] mb-3">{guide.cost}</p>
+                    <ol className="list-decimal list-inside space-y-1 text-xs text-[#e2ded2] mb-3">
                       <li>
                         Open{' '}
-                        <a href={guide.link} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 text-[#6EE7B7] hover:underline">
+                        <a href={guide.link} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 text-[#8fd18c] hover:underline">
                           {guide.linkLabel} <ExternalLink className="w-3 h-3" />
                         </a>
                       </li>
@@ -105,10 +105,10 @@ export default function Setup({ sources, settings, onKeysChanged, onSettingsSave
                     placeholder={s.ready ? 'Paste a new key to replace it' : 'Paste the key here'} className={input} />
                   <div className="flex gap-2">
                     <button onClick={() => save(s)} disabled={busy === s.id || value.trim().length < 8}
-                      className="flex-1 flex items-center justify-center gap-2 px-4 py-2.5 bg-[#6EE7B7] text-[#0D0D0D] font-semibold text-sm rounded-xl hover:opacity-90 disabled:opacity-40">
+                      className={`${primaryButton} flex-1`}>
                       {busy === s.id && <Loader2 className="w-4 h-4 animate-spin" />} Save key
                     </button>
-                    {s.ready && <button onClick={() => remove(s)} disabled={busy === s.id} className={`${plainButton} !py-2.5`}>Remove</button>}
+                    {s.ready && <button onClick={() => remove(s)} disabled={busy === s.id} className={plainButton}>Remove</button>}
                   </div>
                   {errors[s.id] && <p className="text-xs text-red-400">{errors[s.id]}</p>}
                 </div>
@@ -116,7 +116,7 @@ export default function Setup({ sources, settings, onKeysChanged, onSettingsSave
             );
           })}
         </div>
-        <p className="text-xs text-white/30 mt-4">Keys are stored encrypted and are never shown again after saving.</p>
+        <p className="text-xs text-[#8c8779] mt-4">Keys are stored encrypted and are never shown again after saving.</p>
       </div>
 
       <EmailSettings settings={settings} onSaved={onSettingsSaved} startOpen />

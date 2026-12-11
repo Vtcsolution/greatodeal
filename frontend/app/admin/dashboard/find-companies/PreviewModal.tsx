@@ -45,15 +45,15 @@ export default function PreviewModal({ companyId, companyName, testAddress, onCl
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4" onClick={onClose}>
-      <div className="w-full max-w-2xl max-h-[90vh] overflow-y-auto bg-[#161616] border border-white/10 rounded-2xl" onClick={(e) => e.stopPropagation()}>
-        <div className="flex items-center justify-between p-5 border-b border-white/10">
-          <h2 className="text-lg font-semibold text-white">Email to {companyName}</h2>
-          <button onClick={onClose} className="text-white/40 hover:text-white" aria-label="Close"><X className="w-5 h-5" /></button>
+      <div className="w-full max-w-2xl max-h-[90vh] overflow-y-auto bg-[#201f1a] border border-[#3a372f] rounded-2xl" onClick={(e) => e.stopPropagation()}>
+        <div className="flex items-center justify-between p-5 border-b border-[#3a372f]">
+          <h2 className="text-lg font-semibold text-[#f6f4ee]">Email to {companyName}</h2>
+          <button onClick={onClose} className="text-[#b3ae9f] hover:text-[#f6f4ee]" aria-label="Close"><X className="w-5 h-5" /></button>
         </div>
 
         <div className="p-5 space-y-4">
           {error && <p className="text-sm text-red-300">{error}</p>}
-          {!preview && !error && <div className="flex items-center gap-2 text-sm text-white/40 py-8 justify-center"><Loader2 className="w-4 h-4 animate-spin" /> Loading</div>}
+          {!preview && !error && <div className="flex items-center gap-2 text-sm text-[#b3ae9f] py-8 justify-center"><Loader2 className="w-4 h-4 animate-spin" /> Loading</div>}
 
           {preview && (
             <>
@@ -63,15 +63,15 @@ export default function PreviewModal({ companyId, companyName, testAddress, onCl
                 </div>
               )}
               <div className="text-sm">
-                <p className="text-white/40">To</p>
-                <p className="text-white">{preview.to || 'No email address'}</p>
+                <p className="text-[#b3ae9f]">To</p>
+                <p className="text-[#f6f4ee]">{preview.to || 'No email address'}</p>
               </div>
               <div className="text-sm">
-                <p className="text-white/40">Subject</p>
-                <p className="text-white">{preview.subject}</p>
+                <p className="text-[#b3ae9f]">Subject</p>
+                <p className="text-[#f6f4ee]">{preview.subject}</p>
               </div>
-              <pre className="p-4 bg-[#0D0D0D] border border-white/10 rounded-xl text-sm text-white/80 whitespace-pre-wrap break-words font-sans">{preview.text}</pre>
-              <p className="text-xs text-white/40">
+              <pre className="p-4 bg-[#141410] border border-[#3a372f] rounded-xl text-sm text-[#e2ded2] whitespace-pre-wrap break-words font-sans">{preview.text}</pre>
+              <p className="text-xs text-[#b3ae9f]">
                 This is the exact text. When it is really sent, links are counted through your own domain and a tiny picture is added to count opens.
               </p>
 
@@ -80,7 +80,7 @@ export default function PreviewModal({ companyId, companyName, testAddress, onCl
                   {testing ? <Loader2 className="w-4 h-4 animate-spin" /> : <Send className="w-4 h-4" />}
                   Send a test to {testAddress || 'your mailbox'}
                 </button>
-                {testNote && <span className="flex items-center gap-1.5 text-sm text-white/70"><Check className="w-4 h-4 text-emerald-400 shrink-0" />{testNote}</span>}
+                {testNote && <span className="flex items-center gap-1.5 text-sm text-[#e2ded2]"><Check className="w-4 h-4 text-[#8fd18c] shrink-0" />{testNote}</span>}
               </div>
             </>
           )}

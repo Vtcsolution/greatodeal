@@ -3,7 +3,7 @@
 import { useState } from 'react';
 import { companyFinderApi } from '@/lib/api';
 import { Check, ChevronDown, ChevronUp, Loader2, Mail } from 'lucide-react';
-import { apiMessage, input, label, panel, primaryButton } from './shared';
+import { apiMessage, input, label, panel, primaryButton, textarea } from './shared';
 
 export interface FinderSettings {
   subject: string;
@@ -55,20 +55,20 @@ export default function EmailSettings({ settings, onSaved, startOpen = false }: 
     <div className={`${panel} mb-6`}>
       <button onClick={() => setOpen((o) => !o)} className="w-full flex items-center justify-between p-4 sm:p-6 text-left">
         <span className="flex items-center gap-3">
-          <Mail className="w-5 h-5 text-[#6EE7B7]" />
+          <Mail className="w-5 h-5 text-[#8fd18c]" />
           <span>
-            <span className="block text-base font-semibold text-white">The email</span>
-            <span className="block text-xs text-white/40">
+            <span className="block text-base font-semibold text-[#f6f4ee]">The email</span>
+            <span className="block text-xs text-[#b3ae9f]">
               {settings.postalAddress ? 'Subject, text, follow-up and your postal address.' : 'Add your postal address before you can send.'}
             </span>
           </span>
         </span>
-        {open ? <ChevronUp className="w-5 h-5 text-white/40" /> : <ChevronDown className="w-5 h-5 text-white/40" />}
+        {open ? <ChevronUp className="w-5 h-5 text-[#b3ae9f]" /> : <ChevronDown className="w-5 h-5 text-[#b3ae9f]" />}
       </button>
 
       {open && (
         <div className="px-4 sm:px-6 pb-6 space-y-4">
-          <p className="text-xs text-white/40">
+          <p className="text-xs text-[#b3ae9f]">
             Use these words and they are filled in for each company: {'{company}'} {'{town}'} {'{type}'} {'{missing}'}. {'{missing}'} is what the website read found lacking, for example "a live chat".
           </p>
           <div>
@@ -77,12 +77,12 @@ export default function EmailSettings({ settings, onSaved, startOpen = false }: 
           </div>
           <div>
             <label className={label}>First email</label>
-            <textarea value={form.body} onChange={set('body')} rows={9} maxLength={3000} className={input} />
+            <textarea value={form.body} onChange={set('body')} rows={9} maxLength={3000} className={textarea} />
           </div>
           <div className="grid grid-cols-1 lg:grid-cols-4 gap-4">
             <div className="lg:col-span-3">
               <label className={label}>Follow-up (sent once, only when there is no reply)</label>
-              <textarea value={form.followUpBody} onChange={set('followUpBody')} rows={6} maxLength={3000} className={input} />
+              <textarea value={form.followUpBody} onChange={set('followUpBody')} rows={6} maxLength={3000} className={textarea} />
             </div>
             <div>
               <label className={label}>Days before the follow-up</label>
@@ -91,13 +91,13 @@ export default function EmailSettings({ settings, onSaved, startOpen = false }: 
           </div>
           <div>
             <label className={label}>Your postal address (shown at the bottom of every email, with the unsubscribe link)</label>
-            <textarea value={form.postalAddress} onChange={set('postalAddress')} rows={2} maxLength={300} placeholder="Street, city, postcode, country" className={input} />
+            <textarea value={form.postalAddress} onChange={set('postalAddress')} rows={2} maxLength={300} placeholder="Street, city, postcode, country" className={textarea} />
           </div>
           <div className="flex items-center gap-3">
             <button onClick={save} disabled={saving} className={primaryButton}>
               {saving && <Loader2 className="w-4 h-4 animate-spin" />} Save
             </button>
-            {note && <span className="flex items-center gap-1.5 text-sm text-emerald-400"><Check className="w-4 h-4" />{note}</span>}
+            {note && <span className="flex items-center gap-1.5 text-sm text-[#8fd18c]"><Check className="w-4 h-4" />{note}</span>}
             {error && <span className="text-sm text-red-300">{error}</span>}
           </div>
         </div>
