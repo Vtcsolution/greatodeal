@@ -8,7 +8,8 @@
     "build": "tsc",
     "start": "node dist/server.js",
     "seed:admin": "ts-node src/seedAdmin.ts",
-    "seed:followups": "ts-node src/seedFollowUpTemplates.ts"
+    "seed:followups": "ts-node src/seedFollowUpTemplates.ts",
+    "test": "node -r ts-node/register/transpile-only --test \"src/**/*.test.ts\""
   },
   "dependencies": {
     "bcryptjs": "^2.4.3",

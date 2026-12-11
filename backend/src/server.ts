@@ -28,6 +28,7 @@ import portfolioRoutes from './routes/portfolioRoutes';
 import pricingRoutes from './routes/pricingRoutes';
 import linkedinRoutes from './routes/linkedinRoutes';
 import pageContentRoutes from './routes/pageContentRoutes';
+import companyFinderRoutes from './routes/companyFinderRoutes';
 import { initSocket } from './utils/socket';
 import { startFollowUpCron } from './services/followUpEngine';
 import { startImapPolling } from './services/imapService';
@@ -67,6 +68,7 @@ app.use('/api/portfolio', portfolioRoutes);
 app.use('/api/pricing', pricingRoutes);
 app.use('/api/linkedin', linkedinRoutes);
 app.use('/api/page-content', pageContentRoutes);
+app.use('/api/companies', companyFinderRoutes);
 
 app.get('/api/health', (_req, res) => res.json({ status: 'OK', message: 'Greatodeal API running' }));
 

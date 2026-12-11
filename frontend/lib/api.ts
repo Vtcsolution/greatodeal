@@ -140,6 +140,16 @@ export const leadFinderApi = {
   getProspects: () => api.get('/lead-finder/prospects'),
 };
 
+export const companyFinderApi = {
+  getOptions: () => api.get('/companies/options'),
+  saveKey: (source: string, key: string) => api.put(`/companies/keys/${source}`, { key }),
+  removeKey: (source: string) => api.delete(`/companies/keys/${source}`),
+  startSearch: (data: Record<string, unknown>) => api.post('/companies/searches', data),
+  getSearch: (id: string) => api.get(`/companies/searches/${id}`),
+  list: (params: Record<string, unknown>) => api.get('/companies', { params }),
+  setPutAside: (id: string, putAside: boolean) => api.put(`/companies/${id}/put-aside`, { putAside }),
+};
+
 export const pageContentApi = {
   getPublic: (page: string) => api.get(`/page-content/public/${page}`),
   getAll: () => api.get('/page-content'),
