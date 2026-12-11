@@ -4,13 +4,13 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { companyFinderApi } from '@/lib/api';
 import { AlertTriangle, ArrowLeft, ArrowRight, Loader2 } from 'lucide-react';
 import Autopilot from './Autopilot';
+import type { BestPlace } from './bestPlaces';
 import Companies from './Companies';
 import Emailed from './Emailed';
 import type { FinderSettings } from './EmailSettings';
+import FindForm, { Preset } from './FindForm';
 import Setup from './Setup';
-import { apiMessage, errorBox, noteBox, Option, panel, SourceOption } from './shared';
-
-interface Totals { toSend: number; reading: number; queued: number; failed: number; emailed: number }
+import { apiMessage, Counts, errorBox, noteBox, Option, panel, SourceOption } from './shared';
 
 /** Find companies: autopilot, search and the list on one page; emailed companies one click away. */
 export default function FindCompaniesPage() {
@@ -19,8 +19,10 @@ export default function FindCompaniesPage() {
   const [sources, setSources] = useState<SourceOption[]>([]);
   const [settings, setSettings] = useState<FinderSettings | null>(null);
   const [runningSearchId, setRunningSearchId] = useState<string | null>(null);
-  const [totals, setTotals] = useState<Totals | null>(null);
+  const [counts, setCounts] = useState<Counts | null>(null);
   const [setupOpen, setSetupOpen] = useState(false);
+  const [preset, setPreset] = useState<Preset | null>(null);
+  const [refreshKey, setRefreshKey] = useState(0);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const setupRef = useRef<HTMLDetailsElement>(null);
@@ -33,26 +35,21 @@ export default function FindCompaniesPage() {
   }, []);
 
   const loadSettings = useCallback(async () => {
-    const res = await companyFinderApi.getSettings();
-    setSettings(res.data.data);
+    setSettings((await companyFinderApi.getSettings()).data.data);
   }, []);
 
-  const loadTotals = useCallback(async () => {
-    const [toSend, emailed] = await Promise.all([
-      companyFinderApi.list({ filter: 'all', page: 1, pageSize: 1 }),
-      companyFinderApi.listEmailed({ filter: 'all', page: 1, pageSize: 1 }),
-    ]);
-    setTotals({ toSend: toSend.data.data.total, ...toSend.data.data.counts, emailed: emailed.data.data.stats.sent });
+  const loadCounts = useCallback(async () => {
+    setCounts((await companyFinderApi.getCounts()).data.data);
   }, []);
 
   useEffect(() => {
     if (new URLSearchParams(window.location.search).get('tab') === 'emailed') setView('emailed');
-    Promise.all([loadOptions(), loadSettings(), loadTotals()])
+    Promise.all([loadOptions(), loadSettings(), loadCounts()])
       .catch(err => setError(apiMessage(err, 'Could not load Find companies.')))
       .finally(() => setLoading(false));
-    const timer = setInterval(() => { loadTotals().catch(() => undefined); }, 30000);
+    const timer = setInterval(() => { loadCounts().catch(() => undefined); }, 30000);
     return () => clearInterval(timer);
-  }, [loadOptions, loadSettings, loadTotals]);
+  }, [loadOptions, loadSettings, loadCounts]);
 
   const show = (next: 'main' | 'emailed') => {
     setView(next);
@@ -65,8 +62,15 @@ export default function FindCompaniesPage() {
     setTimeout(() => setupRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 50);
   };
 
-  const refreshSettings = () => { loadSettings().catch(() => undefined); loadTotals().catch(() => undefined); };
+  const fill = (place: BestPlace) => {
+    setPreset({ place: { country: place.country, state: place.state, town: place.town }, type: place.type, nonce: Date.now() });
+    setTimeout(() => document.getElementById('find-form')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 50);
+  };
+
+  const refreshCounts = useCallback(() => { loadCounts().catch(() => undefined); }, [loadCounts]);
+  const refreshSettings = () => { loadSettings().catch(() => undefined); refreshCounts(); };
   const refreshOptions = () => { loadOptions().catch(() => undefined); };
+  const searchDone = useCallback(() => { setRefreshKey(k => k + 1); refreshCounts(); }, [refreshCounts]);
   const strong = 'font-semibold text-[#f6f4ee]';
 
   if (view === 'emailed') {
@@ -91,20 +95,20 @@ export default function FindCompaniesPage() {
       <div className="flex flex-wrap items-end justify-between gap-3 mb-2">
         <div>
           <h1 className="text-xl font-medium">Find companies</h1>
-          <p className="text-sm text-[#b3ae9f]">Find independent businesses, read their websites, and email each one once.</p>
+          <p className="text-sm text-[#b3ae9f]">Find independent businesses, read their websites, and email each one once, at its best time.</p>
         </div>
         <button onClick={() => show('emailed')} className="inline-flex items-center gap-1.5 text-sm font-semibold text-[#8fd18c] hover:underline">
-          Emailed companies{totals ? ` (${totals.emailed})` : ''} <ArrowRight className="w-4 h-4" />
+          Emailed companies{counts ? ` (${counts.emailed})` : ''} <ArrowRight className="w-4 h-4" />
         </button>
       </div>
 
-      {totals && settings && (
+      {counts && settings && (
         <div className="text-sm text-[#e2ded2] space-y-1.5 mb-3">
           <p>
-            <span className={strong}>{totals.queued}</span> waiting to send, one about every {settings.pauseSeconds} seconds (no daily limit) · <span className={strong}>{totals.reading}</span> websites being read · <span className={strong}>{totals.failed}</span> failed
+            <span className={strong}>{counts.sentToday}</span> emails sent today (no daily limit) · <span className={strong}>{counts.queued}</span> waiting, one about every {settings.pauseSeconds} seconds{counts.sentFrom ? ` · sent from ${counts.sentFrom}` : ''}
           </p>
           <p>
-            <span className={strong}>{totals.toSend}</span> companies not emailed yet · <span className={strong}>{totals.emailed}</span> emailed in all
+            <span className={strong}>{counts.ready}</span> ready to send (website read and an email found) · <span className={strong}>{counts.callNow}</span> good to call now · <span className={strong}>{counts.emailNow}</span> good to email now
           </p>
         </div>
       )}
@@ -115,24 +119,31 @@ export default function FindCompaniesPage() {
           Add your business postal address in <button onClick={openSetup} className="underline hover:text-white">Settings and keys</button>. It goes under every email (the law in the US and others asks for it), and no email is sent without it.
         </p>
       )}
+      {sources.length > 0 && sources.filter(s => s.ready).length === 1 && (
+        <p className={`${noteBox} mb-3`}>
+          Only OpenStreetMap is in use. Add the free TomTom and Geoapify keys in <button onClick={openSetup} className="underline hover:text-white">Settings and keys</button> to find many more companies.
+        </p>
+      )}
       {loading && <div className="flex items-center justify-center py-16 text-[#b3ae9f] text-sm gap-2"><Loader2 className="w-5 h-5 animate-spin" /> Loading</div>}
 
-      {!loading && settings && <Autopilot settings={settings} types={types} onChanged={refreshSettings} />}
+      {!loading && settings && <Autopilot settings={settings} types={types} counts={counts} onChanged={refreshSettings} onFill={fill} />}
+
+      {!loading && <FindForm types={types} sources={sources} runningSearchId={runningSearchId} preset={preset} onOpenSetup={openSetup} onDone={searchDone} />}
 
       {!loading && (
         <details ref={setupRef} open={setupOpen} onToggle={e => setSetupOpen((e.target as HTMLDetailsElement).open)} className={`${panel} mb-4 scroll-mt-24`}>
           <summary className="px-4 py-3 text-[15px] font-semibold cursor-pointer select-none">
-            Settings and keys <span className="font-normal text-[#b3ae9f]">(map keys, the email words, your postal address)</span>
+            Settings and keys <span className="font-normal text-[#b3ae9f]">(map keys, the email words, the WhatsApp message, your postal address)</span>
           </summary>
           {settings && (
             <div className="px-4 pb-4">
-              <Setup sources={sources} settings={settings} onKeysChanged={refreshOptions} onSettingsSaved={refreshSettings} />
+              <Setup sources={sources} settings={settings} onKeysChanged={refreshOptions} onSettingsSaved={() => { refreshSettings(); setRefreshKey(k => k + 1); }} />
             </div>
           )}
         </details>
       )}
 
-      {!loading && <Companies types={types} sources={sources} settings={settings} runningSearchId={runningSearchId} onOpenSetup={openSetup} />}
+      {!loading && <Companies types={types} settings={settings} counts={counts} refreshKey={refreshKey} onChanged={refreshCounts} />}
     </div>
   );
 }

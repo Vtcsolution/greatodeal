@@ -162,6 +162,14 @@ const MIGRATIONS: Array<{ id: string; statements: string[] }> = [
       `CREATE UNIQUE INDEX autopilot_places_uq ON autopilot_places (business_type, lower(town), lower(country))`,
     ],
   },
+  {
+    // WhatsApp by hand: the message text, and when the admin marked it as sent.
+    id: '002_whatsapp',
+    statements: [
+      `ALTER TABLE companies ADD COLUMN whatsapp_sent_at TIMESTAMPTZ`,
+      `ALTER TABLE finder_settings ADD COLUMN whatsapp_text TEXT NOT NULL DEFAULT ''`,
+    ],
+  },
 ];
 
 let ready: Promise<void> | null = null;

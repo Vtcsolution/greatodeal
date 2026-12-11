@@ -4,6 +4,7 @@ import { ensureFinderSchema } from '../db/finderSchema';
 import {
   getOptions, saveKey, removeKey, startSearch, getSearch, listCompanies, listEmailed, setPutAside, deleteCompany, setResult,
   retryFollowUp, getSettings, saveSettings, previewEmail, sendTest, sendToCompanies, cancelSend, switchAutopilot, addPlace, removePlace,
+  getCounts, getGeo, editCompany, readSiteAgain, setWhatsappSent, addCompanyByHand, clearCompanies, sendNext, searchPlaceAgain,
 } from '../controllers/companyFinderController';
 import { adminAuth, requireFullAdmin } from '../middleware/adminAuth';
 
@@ -37,6 +38,13 @@ router.put('/settings', saveSettings);
 router.put('/autopilot', switchAutopilot);
 router.post('/autopilot/places', addPlace);
 router.delete('/autopilot/places/:placeId', removePlace);
+router.post('/autopilot/places/:placeId/search-again', searchPlaceAgain);
+
+router.get('/counts', getCounts);
+router.get('/geo', getGeo);
+router.post('/add', addCompanyByHand);
+router.post('/clear', clearCompanies);
+router.post('/send-next', sendNext);
 
 router.get('/', listCompanies);
 router.get('/emailed', listEmailed);
@@ -48,6 +56,9 @@ router.post('/:id/test', sendTest);
 router.put('/:id/put-aside', setPutAside);
 router.put('/:id/result', setResult);
 router.post('/:id/retry-follow-up', retryFollowUp);
+router.put('/:id', editCompany);
+router.post('/:id/read-again', readSiteAgain);
+router.put('/:id/whatsapp-sent', setWhatsappSent);
 router.delete('/:id', deleteCompany);
 
 export default router;

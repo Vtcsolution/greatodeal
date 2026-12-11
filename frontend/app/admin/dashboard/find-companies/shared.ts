@@ -68,7 +68,54 @@ export interface CompanyRow {
   clicks: number;
   firstClickedAt: string | null;
   result: string;
+  domainKey?: string;
+  timeZone?: string;
+  bestEmailAt?: string;
+  bestCallAt?: string;
+  emailNow?: boolean;
+  callNow?: boolean;
+  whatsappText?: string;
+  whatsappSentAt?: string | null;
 }
+
+/** The numbers above the list. */
+export interface Counts {
+  toSend: number;
+  ready: number;
+  queued: number;
+  failed: number;
+  putAside: number;
+  reading: number;
+  whatsappOnly: number;
+  noWebsite: number;
+  siteClosed: number;
+  noEmail: number;
+  emailed: number;
+  sentToday: number;
+  autopilotWaiting: number;
+  nextSendAt: string | null;
+  callNow: number;
+  emailNow: number;
+  countries: Array<{ country: string; n: number }>;
+  sentFrom: string;
+}
+
+export const RADIUS_CHOICES = [5, 10, 15, 25, 50];
+
+/** "Fri 11 Dec, 18:06" in the given time zone (the browser's own when none is given). */
+export function clock(value: string | Date | null | undefined, timeZone?: string): string {
+  if (!value) return '';
+  const date = typeof value === 'string' ? new Date(value) : value;
+  const options: Intl.DateTimeFormatOptions = { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' };
+  try {
+    return new Intl.DateTimeFormat('en-GB', { ...options, timeZone }).format(date).replace(/,? (\d\d:\d\d)$/, ', $1');
+  } catch {
+    return new Intl.DateTimeFormat('en-GB', options).format(date);
+  }
+}
+
+/** "Europe/London" -> "London". */
+export const zoneCity = (timeZone?: string) => (timeZone || '').split('/').pop()?.replace(/_/g, ' ') || '';
 
 export const when = (value: string | null | undefined) =>
   value ? new Date(value).toLocaleString(undefined, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '';

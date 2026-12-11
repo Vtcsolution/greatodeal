@@ -13,6 +13,7 @@ export interface FinderSettings {
   postalAddress: string;
   testAddress: string;
   pauseSeconds: number;
+  whatsappText: string;
   autopilotOn: boolean;
   places: Array<{ id: string; businessType: string; town: string; country: string; radiusKm: number; dueAt: string | null; lastRunAt: string | null; lastNote: string }>;
 }
@@ -26,6 +27,7 @@ export default function EmailSettings({ settings, onSaved, startOpen = false }: 
     followUpBody: settings.followUpBody,
     followUpDays: String(settings.followUpDays),
     postalAddress: settings.postalAddress,
+    whatsappText: settings.whatsappText,
   });
   const [saving, setSaving] = useState(false);
   const [note, setNote] = useState('');
@@ -92,6 +94,10 @@ export default function EmailSettings({ settings, onSaved, startOpen = false }: 
           <div>
             <label className={label}>Your postal address (shown at the bottom of every email, with the unsubscribe link)</label>
             <textarea value={form.postalAddress} onChange={set('postalAddress')} rows={2} maxLength={300} placeholder="Street, city, postcode, country" className={textarea} />
+          </div>
+          <div>
+            <label className={label}>WhatsApp message (you send it by hand from each company's card; {'{company}'} {'{town}'} {'{type}'} {'{missing}'} are filled in)</label>
+            <textarea value={form.whatsappText} onChange={set('whatsappText')} rows={3} maxLength={1000} className={textarea} />
           </div>
           <div className="flex items-center gap-3">
             <button onClick={save} disabled={saving} className={primaryButton}>

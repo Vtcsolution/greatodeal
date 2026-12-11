@@ -11,6 +11,11 @@ import {
 import { canDelete, OutCompany, whyNotEmail } from '../services/companyFinder/outreach';
 import { buildEmail, DEFAULT_BODY, DEFAULT_FOLLOW_UP, DEFAULT_SUBJECT } from '../services/companyFinder/pitch';
 import { encryptSecret } from '../services/companyFinder/secrets';
+import {
+  addByHand, clearNotEmailed, DEFAULT_WHATSAPP, deskCounts, editCompanyRow, getWhatsappText, listDesk, nextReadyIds, readSiteAgainRow,
+  saveWhatsappText, searchPlaceAgainRow, setWhatsappSentRow,
+} from '../services/companyFinder/desk';
+import { listCities, listCountries, listStates } from '../services/companyFinder/geo';
 import { SourceName } from '../services/companyFinder/types';
 import { PAUSE_BETWEEN_EMAILS_MS } from '../services/companyFinder/workers';
 
@@ -108,7 +113,8 @@ export const getSearch = async (req: Request, res: Response): Promise<void> => {
 /* ---------- lists ---------- */
 
 function paging(req: Request) {
-  const pageSize = Number(req.query.pageSize) === 100 ? 100 : 50;
+  const asked = Number(req.query.pageSize);
+  const pageSize = [100, 250, 500].includes(asked) ? asked : 50;
   const page = Math.max(1, Math.floor(Number(req.query.page)) || 1);
   const q = String(req.query.q || '').trim().slice(0, 100);
   return { pageSize, page, q };
@@ -120,6 +126,13 @@ const withReason = (rows: any[]) => rows.map((row) => ({ ...row, cannotEmail: ro
 export const listCompanies = async (req: Request, res: Response): Promise<void> => {
   try {
     const { pageSize, page, q } = paging(req);
+    // The working list: each row also carries its local time, best times and WhatsApp message.
+    if (req.query.desk === '1') {
+      const country = String(req.query.country || '').trim().slice(0, 80);
+      const { rows, total } = await listDesk({ filter: String(req.query.filter || 'to_send'), country, q, page, pageSize }, await getWhatsappText());
+      res.json({ success: true, data: { rows: withReason(rows), total, page, pageSize } });
+      return;
+    }
     const { rows, total, counts } = await listToSend(String(req.query.filter || 'all'), q, page, pageSize);
     res.json({ success: true, data: { rows: withReason(rows), total, page, pageSize, counts } });
   } catch (error) {
@@ -139,7 +152,116 @@ export const listEmailed = async (req: Request, res: Response): Promise<void> =>
   }
 };
 
+export const getCounts = async (_req: Request, res: Response): Promise<void> => {
+  try {
+    res.json({ success: true, data: { ...(await deskCounts()), sentFrom: process.env.EMAIL_USER || '' } });
+  } catch (error) {
+    logError('getCounts', error);
+    fail(res, 500, 'Could not load the numbers.');
+  }
+};
+
+/* ---------- countries, states and towns for the pickers ---------- */
+
+export const getGeo = async (req: Request, res: Response): Promise<void> => {
+  try {
+    const country = String(req.query.country || '');
+    const state = String(req.query.state || '');
+    if (!country) res.json({ success: true, data: { countries: listCountries() } });
+    else if (!state) res.json({ success: true, data: { states: listStates(country) } });
+    else res.json({ success: true, data: { cities: listCities(country, state) } });
+  } catch (error) {
+    logError('getGeo', error);
+    fail(res, 500, 'Could not load the places.');
+  }
+};
+
 /* ---------- one company ---------- */
+
+export const editCompany = async (req: Request, res: Response): Promise<void> => {
+  try {
+    if (!isId(req.params.id)) return fail(res, 404, 'Company not found.');
+    const text = (value: unknown) => (typeof value === 'string' ? value.trim() : '');
+    const problem = await editCompanyRow(req.params.id, { name: text(req.body?.name), email: text(req.body?.email), phone: text(req.body?.phone), whatsapp: text(req.body?.whatsapp) });
+    if (problem) return fail(res, 400, problem);
+    res.json({ success: true });
+  } catch (error) {
+    logError('editCompany', error);
+    fail(res, 500, 'Could not save the company.');
+  }
+};
+
+export const readSiteAgain = async (req: Request, res: Response): Promise<void> => {
+  try {
+    if (!isId(req.params.id) || !(await readSiteAgainRow(req.params.id))) return fail(res, 400, 'This company has no website to read.');
+    res.json({ success: true });
+  } catch (error) {
+    logError('readSiteAgain', error);
+    fail(res, 500, 'Could not start reading the website.');
+  }
+};
+
+export const setWhatsappSent = async (req: Request, res: Response): Promise<void> => {
+  try {
+    if (!isId(req.params.id) || !(await setWhatsappSentRow(req.params.id, req.body?.sent !== false))) return fail(res, 404, 'Company not found.');
+    res.json({ success: true });
+  } catch (error) {
+    logError('setWhatsappSent', error);
+    fail(res, 500, 'Could not save.');
+  }
+};
+
+export const addCompanyByHand = async (req: Request, res: Response): Promise<void> => {
+  try {
+    const text = (value: unknown, max: number) => (typeof value === 'string' ? value.trim().slice(0, max) : '');
+    const countryName = text(req.body?.country, 80);
+    const found = listCountries().find((c) => c.name.toLowerCase() === countryName.toLowerCase());
+    const outcome = await addByHand({
+      website: text(req.body?.website, 300), name: text(req.body?.name, 200), email: text(req.body?.email, 200), phone: text(req.body?.phone, 40),
+      country: found?.name || countryName, countryCode: found?.code || '',
+    });
+    if (outcome === 'duplicate') return fail(res, 400, 'This company is already saved.');
+    if (outcome !== 'added') return fail(res, 400, outcome);
+    res.json({ success: true });
+  } catch (error) {
+    logError('addCompanyByHand', error);
+    fail(res, 500, 'Could not add the company.');
+  }
+};
+
+export const clearCompanies = async (_req: Request, res: Response): Promise<void> => {
+  try {
+    res.json({ success: true, data: { removed: await clearNotEmailed() } });
+  } catch (error) {
+    logError('clearCompanies', error);
+    fail(res, 500, 'Could not clear the list.');
+  }
+};
+
+/** Puts the next ready companies in the queue, each for its own best time. */
+export const sendNext = async (req: Request, res: Response): Promise<void> => {
+  try {
+    const count = [25, 50, 100].includes(Number(req.body?.count)) ? Number(req.body.count) : 50;
+    if (!(await loadPitchSettings()).postalAddress.trim()) return fail(res, 400, 'Add your postal address in the email settings first. Every email must show it.');
+    const ids = await nextReadyIds(count);
+    if (ids.length === 0) return fail(res, 400, 'No company is ready to send right now.');
+    const result = await queueCompanies(ids, { mode: 'best', followUp: req.body?.followUp !== false, by: 'admin' });
+    res.json({ success: true, data: result });
+  } catch (error) {
+    logError('sendNext', error);
+    fail(res, 500, 'Could not queue the emails.');
+  }
+};
+
+export const searchPlaceAgain = async (req: Request, res: Response): Promise<void> => {
+  try {
+    if (!isId(req.params.placeId) || !(await searchPlaceAgainRow(req.params.placeId))) return fail(res, 404, 'Place not found.');
+    res.json({ success: true });
+  } catch (error) {
+    logError('searchPlaceAgain', error);
+    fail(res, 500, 'Could not start the search.');
+  }
+};
 
 export const setPutAside = async (req: Request, res: Response): Promise<void> => {
   try {
@@ -211,6 +333,7 @@ export const getSettings = async (_req: Request, res: Response): Promise<void> =
         pauseSeconds: Math.round(PAUSE_BETWEEN_EMAILS_MS / 1000),
         autopilotOn: s.autopilotOn,
         places,
+        whatsappText: (await getWhatsappText()) || DEFAULT_WHATSAPP,
       },
     });
   } catch (error) {
@@ -230,6 +353,7 @@ export const saveSettings = async (req: Request, res: Response): Promise<void> =
     if (!subject || !body || !followUpBody) return fail(res, 400, 'The subject and both texts cannot be empty.');
     if (!Number.isFinite(followUpDays) || followUpDays < 2 || followUpDays > 30) return fail(res, 400, 'The follow-up can go out 2 to 30 days after the first email.');
     await saveSettingsRow({ subject, body, followUpBody, postalAddress, followUpDays });
+    if (typeof req.body?.whatsappText === 'string') await saveWhatsappText(text(req.body.whatsappText, 1000));
     res.json({ success: true });
   } catch (error) {
     logError('saveSettings', error);

@@ -161,6 +161,15 @@ export const companyFinderApi = {
   setAutopilot: (on: boolean) => api.put('/companies/autopilot', { on }),
   addPlace: (data: Record<string, unknown>) => api.post('/companies/autopilot/places', data),
   removePlace: (placeId: string) => api.delete(`/companies/autopilot/places/${placeId}`),
+  searchPlaceAgain: (placeId: string) => api.post(`/companies/autopilot/places/${placeId}/search-again`),
+  getCounts: () => api.get('/companies/counts'),
+  geo: (params: { country?: string; state?: string }) => api.get('/companies/geo', { params }),
+  edit: (id: string, data: { name: string; email: string; phone: string; whatsapp: string }) => api.put(`/companies/${id}`, data),
+  readAgain: (id: string) => api.post(`/companies/${id}/read-again`),
+  setWhatsappSent: (id: string, sent: boolean) => api.put(`/companies/${id}/whatsapp-sent`, { sent }),
+  addByHand: (data: { website: string; country: string; email: string; name: string }) => api.post('/companies/add', data),
+  clearNotEmailed: () => api.post('/companies/clear'),
+  sendNext: (count: number, followUp: boolean) => api.post('/companies/send-next', { count, followUp }),
 };
 
 export const pageContentApi = {

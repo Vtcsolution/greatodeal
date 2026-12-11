@@ -86,7 +86,7 @@ test('PostgreSQL storage', async (t) => {
     await ensureFinderSchema(db);
     forgetSchemaForTests();
     await ensureFinderSchema(db);
-    assert.equal((await one('SELECT count(*)::int AS n FROM finder_migrations')).n, 1);
+    assert.equal((await one('SELECT count(*)::int AS n FROM finder_migrations')).n, 2); // each step is recorded once
     const settings = await getSettingsRow();
     assert.equal(settings.autopilotOn, false, 'autopilot starts off');
     assert.equal(settings.followUpDays, 4);
