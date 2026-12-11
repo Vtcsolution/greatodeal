@@ -41,11 +41,11 @@ function FollowUp({ row, onRetry }: { row: CompanyRow; onRetry: () => void }) {
 }
 
 /** Every company that got its email, with opens, clicks and replies. */
-export default function Emailed() {
+export default function Emailed({ startFilter = 'all' }: { startFilter?: string }) {
   const [rows, setRows] = useState<CompanyRow[]>([]);
   const [total, setTotal] = useState(0);
   const [stats, setStats] = useState({ sent: 0, opened: 0, clicked: 0, replied: 0 });
-  const [filter, setFilter] = useState('all');
+  const [filter, setFilter] = useState(startFilter);
   const [query, setQuery] = useState('');
   const [appliedQuery, setAppliedQuery] = useState('');
   const [page, setPage] = useState(1);
