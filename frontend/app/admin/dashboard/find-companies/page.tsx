@@ -10,7 +10,7 @@ import Emailed from './Emailed';
 import type { FinderSettings } from './EmailSettings';
 import FindForm, { Preset } from './FindForm';
 import Setup from './Setup';
-import { apiMessage, Counts, errorBox, noteBox, Option, panel, SourceOption } from './shared';
+import { apiMessage, Counts, errorBox, input, noteBox, Option, panel, primaryButton, SourceOption } from './shared';
 
 const share = (part: number, whole: number) => (whole > 0 ? `${Math.round((part / whole) * 100)}%` : '0%');
 
@@ -28,6 +28,8 @@ export default function FindCompaniesPage() {
   const [preset, setPreset] = useState<Preset | null>(null);
   const [refreshKey, setRefreshKey] = useState(0);
   const [loading, setLoading] = useState(true);
+  const [address, setAddress] = useState('');
+  const [savingAddress, setSavingAddress] = useState(false);
   const [error, setError] = useState('');
   const setupRef = useRef<HTMLDetailsElement>(null);
 
@@ -61,6 +63,21 @@ export default function FindCompaniesPage() {
     setView(next);
     window.history.replaceState(null, '', next === 'emailed' ? `${window.location.pathname}?tab=emailed` : window.location.pathname);
     window.scrollTo({ top: 0 });
+  };
+
+  const saveAddress = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!settings) return;
+    setSavingAddress(true);
+    setError('');
+    try {
+      await companyFinderApi.saveSettings({ ...settings, postalAddress: address.trim() });
+      await loadSettings();
+    } catch (err) {
+      setError(apiMessage(err, 'Could not save the address.'));
+    } finally {
+      setSavingAddress(false);
+    }
   };
 
   const openSetup = () => {
@@ -138,9 +155,13 @@ export default function FindCompaniesPage() {
 
       {error && <div className={`${errorBox} mb-3`}><AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" /><span>{error}</span></div>}
       {settings && !settings.postalAddress && (
-        <p className={`${noteBox} mb-3`}>
-          Add your business postal address in <button onClick={openSetup} className="underline hover:text-white">Settings and keys</button>. It goes under every email (the law in the US and others asks for it), and no email is sent without it.
-        </p>
+        <form onSubmit={saveAddress} className={`${noteBox} mb-3`}>
+          <p className="mb-2">Type your business postal address here. It goes under every email (the law in the US and other countries asks for it), and no email is sent without it.</p>
+          <div className="flex flex-wrap gap-2">
+            <input value={address} onChange={e => setAddress(e.target.value)} maxLength={300} placeholder="Street, city, postcode, country" className={`${input} flex-1 min-w-[16rem]`} />
+            <button type="submit" disabled={savingAddress || address.trim().length < 8} className={`${primaryButton} !h-10 !px-4`}>Save address</button>
+          </div>
+        </form>
       )}
       {sources.length > 0 && sources.filter(s => s.ready).length === 1 && (
         <p className={`${noteBox} mb-3`}>
@@ -160,7 +181,7 @@ export default function FindCompaniesPage() {
           </summary>
           {settings && (
             <div className="px-4 pb-4">
-              <Setup sources={sources} settings={settings} onKeysChanged={refreshOptions} onSettingsSaved={() => { refreshSettings(); setRefreshKey(k => k + 1); }} />
+              <Setup key={settings.postalAddress} sources={sources} settings={settings} onKeysChanged={refreshOptions} onSettingsSaved={() => { refreshSettings(); setRefreshKey(k => k + 1); }} />
             </div>
           )}
         </details>
