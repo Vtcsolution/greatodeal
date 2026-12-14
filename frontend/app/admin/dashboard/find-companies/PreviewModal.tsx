@@ -71,7 +71,7 @@ export default function PreviewModal({ companyId, companyName, testAddress, onCl
                 <p className="text-[#f6f4ee]">{preview.subject}</p>
               </div>
               <pre className="p-4 bg-[#141410] border border-[#3a372f] rounded-xl text-sm text-[#e2ded2] whitespace-pre-wrap break-words font-sans">{preview.text}</pre>
-              <p className="text-xs text-[#b3ae9f]">
+              <p className="text-sm text-[#b3ae9f]">
                 This is the exact text. When it is really sent, links are counted through your own domain and a tiny picture is added to count opens.
               </p>
 

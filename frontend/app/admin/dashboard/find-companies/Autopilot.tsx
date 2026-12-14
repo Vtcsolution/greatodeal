@@ -89,7 +89,7 @@ export default function Autopilot({ settings, types, counts, onChanged, onFill }
         <div className="flex items-start justify-between gap-4">
           <div>
             <h2 className="text-xl font-medium text-[#f6f4ee]">Autopilot: {on ? 'on' : 'off'}</h2>
-            <p className="text-[13px] text-[#e2ded2] mt-0.5">
+            <p className="text-[16px] text-[#e2ded2] mt-0.5">
               It finds companies in your places, reads their websites, and emails each one at its best time (Tuesday to Thursday, 9 to 12 their time). One follow-up {settings.followUpDays} days later.
             </p>
           </div>
@@ -98,7 +98,7 @@ export default function Autopilot({ settings, types, counts, onChanged, onFill }
           </button>
         </div>
 
-        <p className="text-[13px] text-[#e2ded2] mt-3 mb-2">
+        <p className="text-[16px] text-[#e2ded2] mt-3 mb-2">
           {counts && (
             <>
               <span className="font-semibold text-[#f6f4ee]">{counts.autopilotWaiting}</span> waiting for their best time{counts.nextSendAt ? ` (next ${clock(counts.nextSendAt)} your time)` : ''} ·{' '}
@@ -113,7 +113,7 @@ export default function Autopilot({ settings, types, counts, onChanged, onFill }
         {settings.places.length > 0 && (
           <ul className="space-y-1.5 mb-4">
             {settings.places.map(p => (
-              <li key={p.id} className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1.5 px-3 py-2 bg-[#201f1a] border border-[#3a372f] rounded-xl text-[13.5px]">
+              <li key={p.id} className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1.5 px-3 py-2 bg-[#201f1a] border border-[#3a372f] rounded-xl text-[16px]">
                 <span className="min-w-0">
                   <span className="font-semibold text-[#f6f4ee]">{p.town}, {p.country}</span>
                   <span className="text-[#b3ae9f] ml-2.5">
@@ -148,24 +148,24 @@ export default function Autopilot({ settings, types, counts, onChanged, onFill }
             Add place
           </button>
         </div>
-        <p className="text-xs text-[#b3ae9f] mt-3">Each place is searched again every two weeks. Companies in Germany and Austria are found but never emailed.</p>
+        <p className="text-sm text-[#b3ae9f] mt-3">Each place is searched again every two weeks. Companies in Germany and Austria are found but never emailed.</p>
       </div>
 
       <details className={`${panel} mb-4`}>
-        <summary className="px-4 py-3 text-[15px] font-semibold text-[#f6f4ee] cursor-pointer select-none">
+        <summary className="px-4 py-3 text-[18px] font-semibold text-[#f6f4ee] cursor-pointer select-none">
           Best countries, kinds of business, cities and areas ({BEST_PLACES.length}): <span className="font-normal text-[#e2ded2]">one click fills Find companies or adds to Autopilot</span>
         </summary>
         <div className="px-4 pb-4">
-          <div className="flex flex-wrap items-center gap-3 mb-3 text-[13px] text-[#e2ded2]">
+          <div className="flex flex-wrap items-center gap-3 mb-3 text-[16px] text-[#e2ded2]">
             <button onClick={() => addBest(missing)} disabled={busy || missing.length === 0} className={missing.length === 0 ? plainButton : primaryButton}>
               {missing.length === 0 ? 'All are in Autopilot' : `Add all ${missing.length} to Autopilot`}
             </button>
             Then press Turn on in the Autopilot box. Emails go at each company's own best time. These are a starting guess: keep the ones that get opens and replies.
           </div>
           <div className="overflow-x-auto">
-            <table className="w-full text-[13.5px]">
+            <table className="w-full text-[16px]">
               <thead>
-                <tr className="text-left text-[11.5px] font-semibold tracking-wide text-[#8c8779] uppercase">
+                <tr className="text-left text-[14px] font-semibold tracking-wide text-[#8c8779] uppercase">
                   <th className="py-1.5 pr-3">City or area</th><th className="py-1.5 pr-3">Kind of business</th><th className="py-1.5 pr-3">Why</th><th />
                 </tr>
               </thead>
@@ -174,20 +174,20 @@ export default function Autopilot({ settings, types, counts, onChanged, onFill }
                   <Fragment key={c.country}>
                     <tr className="border-t border-[#3a372f]">
                       <td colSpan={4} className="pt-4 pb-2">
-                        <span className="text-[15px] font-semibold text-[#f6f4ee]">{c.country}</span>
+                        <span className="text-[18px] font-semibold text-[#f6f4ee]">{c.country}</span>
                         <span className="text-[#b3ae9f] ml-2.5">{c.why}</span>
                         <span className="block text-[#e2ded2] mt-0.5">Best kinds: {c.kinds.map(typeLabel).join(', ')}</span>
                       </td>
                     </tr>
                     {BEST_PLACES.filter(p => p.country === c.country).map(p => (
                       <tr key={`${p.town}-${p.type}`} className="border-t border-[#3a372f]/60">
-                        <td className="py-2 pr-3"><span className="font-semibold text-[#f6f4ee]">{p.town}</span><span className="block text-xs text-[#b3ae9f]">{[p.state, `${p.km || 25} km`].filter(Boolean).join(' · ')}</span></td>
+                        <td className="py-2 pr-3"><span className="font-semibold text-[#f6f4ee]">{p.town}</span><span className="block text-sm text-[#b3ae9f]">{[p.state, `${p.km || 25} km`].filter(Boolean).join(' · ')}</span></td>
                         <td className="py-2 pr-3 text-[#e2ded2]">{typeLabel(p.type)}</td>
                         <td className="py-2 pr-3 text-[#b3ae9f]">{p.why}</td>
                         <td className="py-2 text-right whitespace-nowrap">
                           <button onClick={() => onFill(p)} className={`${plainButton} mr-2`}>Fill Find companies</button>
                           {has(p)
-                            ? <span className="inline-flex items-center h-8 px-3 text-[13px] text-[#8fd18c]">In Autopilot</span>
+                            ? <span className="inline-flex items-center h-8 px-3 text-[16px] text-[#8fd18c]">In Autopilot</span>
                             : <button onClick={() => addBest([p])} disabled={busy} className={plainButton}>Add to Autopilot</button>}
                         </td>
                       </tr>

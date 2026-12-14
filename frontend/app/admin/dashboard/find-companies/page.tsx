@@ -128,9 +128,9 @@ export default function FindCompaniesPage() {
             { id: 'replied', label: 'Replied', n: stats.replied, note: share(stats.replied, stats.sent) },
           ].map(c => (
             <button key={c.id} onClick={() => show('emailed', c.id)} className={`${panel} p-4 text-left hover:border-[#3d8547] transition-colors`}>
-              <span className="block text-[13px] font-medium text-[#b3ae9f]">{c.label}</span>
+              <span className="block text-[16px] font-medium text-[#b3ae9f]">{c.label}</span>
               <span className="block text-2xl font-bold text-[#f6f4ee] mt-0.5">{c.n}</span>
-              <span className="block text-xs text-[#b3ae9f] mt-0.5">{c.note} · see the list</span>
+              <span className="block text-sm text-[#b3ae9f] mt-0.5">{c.note} · see the list</span>
             </button>
           ))}
         </div>
@@ -155,7 +155,7 @@ export default function FindCompaniesPage() {
 
       {!loading && (
         <details ref={setupRef} open={setupOpen} onToggle={e => setSetupOpen((e.target as HTMLDetailsElement).open)} className={`${panel} mb-4 scroll-mt-24`}>
-          <summary className="px-4 py-3 text-[15px] font-semibold cursor-pointer select-none">
+          <summary className="px-4 py-3 text-[18px] font-semibold cursor-pointer select-none">
             Settings and keys <span className="font-normal text-[#b3ae9f]">(map keys, the email words, the WhatsApp message, your postal address)</span>
           </summary>
           {settings && (

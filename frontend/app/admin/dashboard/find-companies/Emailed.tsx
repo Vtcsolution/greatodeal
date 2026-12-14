@@ -104,13 +104,13 @@ export default function Emailed({ startFilter = 'all' }: { startFilter?: string 
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-4">
         {cards.map(c => (
           <div key={c.label} className={`${panel} p-4 sm:p-5`}>
-            <p className="text-xs font-medium text-[#b3ae9f]">{c.label}</p>
+            <p className="text-sm font-medium text-[#b3ae9f]">{c.label}</p>
             <p className="text-2xl font-bold text-[#f6f4ee] mt-1">{c.value}</p>
-            <p className="text-xs text-[#b3ae9f] mt-0.5">{c.note}</p>
+            <p className="text-sm text-[#b3ae9f] mt-0.5">{c.note}</p>
           </div>
         ))}
       </div>
-      <p className="flex items-start gap-2 text-xs text-[#b3ae9f] mb-6">
+      <p className="flex items-start gap-2 text-sm text-[#b3ae9f] mb-6">
         <Info className="w-3.5 h-3.5 shrink-0 mt-0.5" />
         Opens are a rough signal, not a fact. Some mail apps load pictures on their own (an open that nobody saw), and others block pictures (a read that is not counted). Clicks and replies are reliable.
       </p>
@@ -141,7 +141,7 @@ export default function Emailed({ startFilter = 'all' }: { startFilter?: string 
           <div className="overflow-x-auto">
             <table className="w-full text-sm">
               <thead>
-                <tr className="text-left text-xs text-[#b3ae9f] border-b border-[#3a372f]">
+                <tr className="text-left text-sm text-[#b3ae9f] border-b border-[#3a372f]">
                   <th className="px-4 sm:px-6 py-3 font-medium">Company</th>
                   <th className="px-4 py-3 font-medium">Sent</th>
                   <th className="px-4 py-3 font-medium">Opens</th>
@@ -155,24 +155,24 @@ export default function Emailed({ startFilter = 'all' }: { startFilter?: string 
                   <tr key={r.id} className="border-b border-[#3a372f]/60 hover:bg-white/[0.02]">
                     <td className="px-4 sm:px-6 py-3 align-top">
                       <p className="font-medium text-[#f6f4ee]">{r.name}</p>
-                      <p className="text-xs text-[#e2ded2] flex items-center gap-1.5 mt-1 break-all"><Mail className="w-3 h-3 shrink-0 text-[#8c8779]" />{r.email}</p>
+                      <p className="text-sm text-[#e2ded2] flex items-center gap-1.5 mt-1 break-all"><Mail className="w-3 h-3 shrink-0 text-[#8c8779]" />{r.email}</p>
                       {r.website && (
-                        <a href={siteLink(r.website)} target="_blank" rel="noopener noreferrer nofollow" className="text-xs text-[#8fd18c] hover:underline flex items-center gap-1.5 mt-0.5 break-all">
+                        <a href={siteLink(r.website)} target="_blank" rel="noopener noreferrer nofollow" className="text-sm text-[#8fd18c] hover:underline flex items-center gap-1.5 mt-0.5 break-all">
                           <Globe className="w-3 h-3 shrink-0" />{siteLabel(r.website)}
                         </a>
                       )}
                     </td>
                     <td className="px-4 py-3 align-top text-[#e2ded2] whitespace-nowrap">{when(r.emailedAt)}</td>
                     <td className="px-4 py-3 align-top text-[#e2ded2]">
-                      {r.opens > 0 ? <><span className="text-[#f6f4ee]">{r.opens}</span><span className="block text-xs text-[#b3ae9f] whitespace-nowrap">first {when(r.firstOpenedAt)}</span></> : <span className="text-[#8c8779]">0</span>}
+                      {r.opens > 0 ? <><span className="text-[#f6f4ee]">{r.opens}</span><span className="block text-sm text-[#b3ae9f] whitespace-nowrap">first {when(r.firstOpenedAt)}</span></> : <span className="text-[#8c8779]">0</span>}
                     </td>
                     <td className="px-4 py-3 align-top text-[#e2ded2]">
-                      {r.clicks > 0 ? <><span className="text-[#8fd18c]">Yes ({r.clicks})</span><span className="block text-xs text-[#b3ae9f] whitespace-nowrap">first {when(r.firstClickedAt)}</span></> : <span className="text-[#8c8779]">No</span>}
+                      {r.clicks > 0 ? <><span className="text-[#8fd18c]">Yes ({r.clicks})</span><span className="block text-sm text-[#b3ae9f] whitespace-nowrap">first {when(r.firstClickedAt)}</span></> : <span className="text-[#8c8779]">No</span>}
                     </td>
-                    <td className="px-4 py-3 align-top text-xs max-w-[200px]"><FollowUp row={r} onRetry={() => retryFollowUp(r)} /></td>
+                    <td className="px-4 py-3 align-top text-sm max-w-[200px]"><FollowUp row={r} onRetry={() => retryFollowUp(r)} /></td>
                     <td className="px-4 py-3 align-top">
                       <select value={r.result} onChange={e => setResult(r, e.target.value)}
-                        className={`px-2 py-1.5 bg-[#141410] border border-[#3a372f] rounded-lg text-xs ${r.result === 'waiting' ? 'text-[#e2ded2]' : r.result === 'not_interested' ? 'text-[#b3ae9f]' : 'text-[#8fd18c]'}`}>
+                        className={`px-2 py-1.5 bg-[#141410] border border-[#3a372f] rounded-lg text-sm ${r.result === 'waiting' ? 'text-[#e2ded2]' : r.result === 'not_interested' ? 'text-[#b3ae9f]' : 'text-[#8fd18c]'}`}>
                         {RESULTS.map(o => <option key={o.id} value={o.id}>{o.label}</option>)}
                       </select>
                     </td>

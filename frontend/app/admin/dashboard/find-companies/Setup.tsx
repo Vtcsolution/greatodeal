@@ -83,13 +83,13 @@ export default function Setup({ sources, settings, onKeysChanged, onSettingsSave
                 <div className="flex items-center justify-between gap-2 mb-1">
                   <p className="text-sm font-semibold text-[#f6f4ee]">{s.label}</p>
                   {s.ready
-                    ? <span className="flex items-center gap-1 text-xs text-[#8fd18c]"><Check className="w-3.5 h-3.5" /> Key saved</span>
-                    : <span className="text-xs text-[#b3ae9f]">No key yet</span>}
+                    ? <span className="flex items-center gap-1 text-sm text-[#8fd18c]"><Check className="w-3.5 h-3.5" /> Key saved</span>
+                    : <span className="text-sm text-[#b3ae9f]">No key yet</span>}
                 </div>
                 {guide && (
                   <>
-                    <p className="text-xs text-[#b3ae9f] mb-3">{guide.cost}</p>
-                    <ol className="list-decimal list-inside space-y-1 text-xs text-[#e2ded2] mb-3">
+                    <p className="text-sm text-[#b3ae9f] mb-3">{guide.cost}</p>
+                    <ol className="list-decimal list-inside space-y-1 text-sm text-[#e2ded2] mb-3">
                       <li>
                         Open{' '}
                         <a href={guide.link} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 text-[#8fd18c] hover:underline">
@@ -110,13 +110,13 @@ export default function Setup({ sources, settings, onKeysChanged, onSettingsSave
                     </button>
                     {s.ready && <button onClick={() => remove(s)} disabled={busy === s.id} className={plainButton}>Remove</button>}
                   </div>
-                  {errors[s.id] && <p className="text-xs text-red-400">{errors[s.id]}</p>}
+                  {errors[s.id] && <p className="text-sm text-red-400">{errors[s.id]}</p>}
                 </div>
               </div>
             );
           })}
         </div>
-        <p className="text-xs text-[#8c8779] mt-4">Keys are stored encrypted and are never shown again after saving.</p>
+        <p className="text-sm text-[#8c8779] mt-4">Keys are stored encrypted and are never shown again after saving.</p>
       </div>
 
       <EmailSettings settings={settings} onSaved={onSettingsSaved} startOpen />

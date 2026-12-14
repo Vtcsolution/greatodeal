@@ -7,8 +7,8 @@ import { fillTemplate, placeholders } from './pitch';
 import { fromRow, LIST_COLUMNS, newToken } from './pgStore';
 
 /**
- * The working list on the Find companies page: every company that was not
- * emailed yet, with its own local time, the best time to email and to phone,
+ * The working list on the Find companies page: every company with an email
+ * address that was not emailed yet, with its own local time, the best time to email and to phone,
  * and a WhatsApp message ready to send by hand.
  */
 
@@ -19,7 +19,9 @@ export const DEFAULT_WHATSAPP = [
 ].join(' ');
 
 const READY = `AND NOT put_aside AND email <> '' AND NOT unsubscribed AND send_state = 'none' AND country_code NOT IN ('de', 'at')`;
-const WHATSAPP_ONLY = `AND NOT put_aside AND email = '' AND site_status <> 'pending' AND (whatsapp <> '' OR phone <> '')`;
+// An email address is a must: a company without one is kept out of the list.
+// Its row stays in the table, so the next search does not read its website again.
+const LISTED = `stage = 'to_send' AND email <> ''`;
 
 const FILTERS: Record<string, string> = {
   to_send: 'AND NOT put_aside',
@@ -29,9 +31,7 @@ const FILTERS: Record<string, string> = {
   queued: `AND NOT put_aside AND send_state IN ('queued', 'sending')`,
   failed: `AND NOT put_aside AND send_state = 'failed'`,
   put_aside: 'AND put_aside',
-  whatsapp_only: `${WHATSAPP_ONLY} AND whatsapp_sent_at IS NULL`,
   whatsapp_sent: 'AND whatsapp_sent_at IS NOT NULL',
-  no_contact: `AND NOT put_aside AND email = '' AND phone = '' AND whatsapp = '' AND site_status <> 'pending'`,
 };
 // These two depend on the clock in each company's own country, so they are worked out here, not in SQL.
 const CLOCK_FILTERS = new Set(['call_now', 'email_now']);
@@ -70,7 +70,7 @@ const SELECT = `SELECT c.*, (SELECT s.lon FROM company_searches s WHERE s.id = c
 
 export async function listDesk(query: DeskQuery, whatsappText: string, now: Date = new Date()) {
   const params: unknown[] = [];
-  let where = `stage = 'to_send' ${FILTERS[query.filter] || FILTERS.to_send}`;
+  let where = `${LISTED} ${FILTERS[query.filter] || FILTERS.to_send}`;
   if (query.country) {
     params.push(query.country);
     where += ` AND country = $${params.length}`;
@@ -98,16 +98,13 @@ export async function listDesk(query: DeskQuery, whatsappText: string, now: Date
 export async function deskCounts(now: Date = new Date()) {
   const n = (
     await db().query(
-      `SELECT count(*) FILTER (WHERE stage = 'to_send' AND NOT put_aside)::int AS to_send,
+      `SELECT count(*) FILTER (WHERE ${LISTED} AND NOT put_aside)::int AS to_send,
               count(*) FILTER (WHERE stage = 'to_send' ${READY})::int AS ready,
               count(*) FILTER (WHERE stage = 'to_send' AND send_state IN ('queued', 'sending'))::int AS queued,
               count(*) FILTER (WHERE stage = 'to_send' AND send_state = 'failed')::int AS failed,
-              count(*) FILTER (WHERE stage = 'to_send' AND put_aside)::int AS put_aside,
+              count(*) FILTER (WHERE ${LISTED} AND put_aside)::int AS put_aside,
               count(*) FILTER (WHERE stage = 'to_send' AND site_status = 'pending' AND website <> '')::int AS reading,
-              count(*) FILTER (WHERE stage = 'to_send' ${WHATSAPP_ONLY} AND whatsapp_sent_at IS NULL)::int AS whatsapp_only,
-              count(*) FILTER (WHERE stage = 'to_send' AND NOT put_aside AND site_status = 'no_website')::int AS no_website,
-              count(*) FILTER (WHERE stage = 'to_send' AND NOT put_aside AND site_status IN ('unreachable', 'blocked'))::int AS site_closed,
-              count(*) FILTER (WHERE stage = 'to_send' AND NOT put_aside AND site_status = 'read' AND email = '')::int AS no_email,
+              count(*) FILTER (WHERE stage = 'to_send' AND email = '' AND NOT (site_status = 'pending' AND website <> ''))::int AS no_email,
               count(*) FILTER (WHERE stage = 'emailed')::int AS emailed,
               count(*) FILTER (WHERE emailed_at >= date_trunc('day', now()))::int AS sent_today,
               count(*) FILTER (WHERE stage = 'to_send' AND send_state = 'queued' AND queued_by = 'autopilot')::int AS autopilot_waiting,
@@ -120,7 +117,7 @@ export async function deskCounts(now: Date = new Date()) {
   const clock = (
     await db().query(
       `SELECT c.country_code, c.phone, c.ok_email, (SELECT s.lon FROM company_searches s WHERE s.id = c.search_id) AS lon
-       FROM (SELECT country_code, phone, search_id, (TRUE ${READY}) AS ok_email FROM companies WHERE stage = 'to_send' AND NOT put_aside ORDER BY id DESC LIMIT ${MOST_FOR_CLOCK}) c`
+       FROM (SELECT country_code, phone, search_id, (TRUE ${READY}) AS ok_email FROM companies WHERE ${LISTED} AND NOT put_aside ORDER BY id DESC LIMIT ${MOST_FOR_CLOCK}) c`
     )
   ).rows;
   let callNow = 0;
@@ -132,7 +129,7 @@ export async function deskCounts(now: Date = new Date()) {
   }
 
   const countries = (
-    await db().query(`SELECT country, count(*)::int AS n FROM companies WHERE stage = 'to_send' AND country <> '' GROUP BY country ORDER BY country`)
+    await db().query(`SELECT country, count(*)::int AS n FROM companies WHERE ${LISTED} AND country <> '' GROUP BY country ORDER BY country`)
   ).rows as Array<{ country: string; n: number }>;
 
   return { ...fromRow(n), callNow, emailNow, countries };

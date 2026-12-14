@@ -90,9 +90,11 @@ export async function runSearch(type: BusinessType, searchId: string, deps: Sear
     }
 
     progress.step = 'Removing duplicates and saving';
-    progress.found = all.length;
+    // No website means no way to find an email address, so those are not kept.
+    const withSite = all.filter((c) => !!c.website);
+    progress.found = withSite.length;
     await deps.report(progress);
-    const saved = await saveFound(deps.store, all, { businessType: type.id, searchId });
+    const saved = await saveFound(deps.store, withSite, { businessType: type.id, searchId });
     progress.added = saved.added;
     progress.merged = saved.merged;
     return await finish('done', 'Finished');

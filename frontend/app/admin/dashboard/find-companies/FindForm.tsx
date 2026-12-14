@@ -121,17 +121,17 @@ export default function FindForm({ types, sources, runningSearchId, preset, onOp
         </button>
       </div>
 
-      <p className="text-[13px] text-[#b3ae9f] mt-3">
+      <p className="text-[16px] text-[#b3ae9f] mt-3">
         {businessType && place.town.trim()
           ? `Searching ${radiusKm} km around ${townWithState(place)} for ${typeLabel.toLowerCase()} on ${source === 'all' ? readySources.map(s => s.label).join(', ') : sources.find(s => s.id === source)?.label}. `
           : ''}
-        Each company is added once, even when several maps have it. Big chains are skipped. Websites are then read for an email address, phone, WhatsApp and social pages.
+        Each company is added once, even when several maps have it. Big chains and companies with no website are skipped. Each website is then read, and only companies with an email address are listed.
       </p>
 
       {error && <div className={`${errorBox} mt-3`}><AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" /><span>{error}</span></div>}
 
       {job && (
-        <div className={`rounded-xl border px-3.5 py-3 mt-3 text-[13px] ${job.status === 'failed' ? 'bg-red-500/[0.07] border-red-500/25' : 'bg-[#141410] border-[#3a372f]'}`}>
+        <div className={`rounded-xl border px-3.5 py-3 mt-3 text-[16px] ${job.status === 'failed' ? 'bg-red-500/[0.07] border-red-500/25' : 'bg-[#141410] border-[#3a372f]'}`}>
           <p className="flex items-center gap-2 font-semibold text-[#f6f4ee]">
             {job.status === 'running' && <Loader2 className="w-4 h-4 animate-spin text-[#8fd18c]" />}
             {job.status === 'done' && <Check className="w-4 h-4 text-[#8fd18c]" />}

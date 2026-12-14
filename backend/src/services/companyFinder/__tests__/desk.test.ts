@@ -64,7 +64,7 @@ test('the working list', async () => {
     await db.query(`UPDATE companies SET site_status = 'read', email = 'info@' || domain_key WHERE website <> ''`);
 
     const all = await listDesk({ filter: 'to_send', country: '', q: '', page: 1, pageSize: 50 }, '', TUESDAY);
-    assert.equal(all.total, 5);
+    assert.equal(all.total, 4); // the one without an email is not listed
     const bright = all.rows.find((r: any) => r.name === 'Bright Smile Dental')!;
     assert.equal(bright.timeZone, 'Europe/London');
     assert.equal(bright.emailNow, true);
@@ -82,24 +82,21 @@ test('the working list', async () => {
     const ready = await listDesk({ filter: 'ready', country: '', q: '', page: 1, pageSize: 50 }, '', TUESDAY);
     assert.deepEqual(ready.rows.map((r: any) => r.name).sort(), ['Bright Smile Dental', 'Hudson Dental', 'Oak Lane Dental']);
     assert.deepEqual((await listDesk({ filter: 'email_now', country: '', q: '', page: 1, pageSize: 50 }, '', TUESDAY)).rows.map((r: any) => r.name).sort(), ['Bright Smile Dental', 'Oak Lane Dental']);
-    assert.deepEqual((await listDesk({ filter: 'call_now', country: '', q: '', page: 1, pageSize: 50 }, '', TUESDAY)).rows.map((r: any) => r.name).sort(), ['Bright Smile Dental', 'Phone Only Dental']);
-    assert.deepEqual((await listDesk({ filter: 'whatsapp_only', country: '', q: '', page: 1, pageSize: 50 }, '', TUESDAY)).rows.map((r: any) => r.name), ['Phone Only Dental']);
+    assert.deepEqual((await listDesk({ filter: 'call_now', country: '', q: '', page: 1, pageSize: 50 }, '', TUESDAY)).rows.map((r: any) => r.name).sort(), ['Bright Smile Dental']);
     assert.equal((await listDesk({ filter: 'to_send', country: 'United States', q: '', page: 1, pageSize: 50 }, '', TUESDAY)).total, 1);
     assert.equal((await listDesk({ filter: 'to_send', country: '', q: 'oak', page: 1, pageSize: 50 }, 'Hello {company} in {town}', TUESDAY)).rows[0].whatsappText, 'Hello Oak Lane Dental in Leeds');
 
     const counts = await deskCounts(TUESDAY);
-    assert.equal(counts.toSend, 5);
+    assert.equal(counts.toSend, 4);
     assert.equal(counts.ready, 3);
     assert.equal(counts.emailNow, 2);
-    assert.equal(counts.callNow, 2);
-    assert.equal(counts.whatsappOnly, 1);
-    assert.equal(counts.noWebsite, 1);
+    assert.equal(counts.callNow, 1);
+    assert.equal(counts.noEmail, 1);
     assert.equal(counts.emailed, 0);
     assert.deepEqual(counts.countries.map((c) => c.country), ['Germany', 'United Kingdom', 'United States']);
 
-    // Marking a WhatsApp as sent moves it to its own list.
-    assert.equal(await setWhatsappSentRow(await idOf('Phone Only Dental'), true), true);
-    assert.equal((await listDesk({ filter: 'whatsapp_only', country: '', q: '', page: 1, pageSize: 50 }, '', TUESDAY)).total, 0);
+    // Marking a WhatsApp as sent puts it on its own list.
+    assert.equal(await setWhatsappSentRow(await idOf('Bright Smile Dental'), true), true);
     assert.equal((await listDesk({ filter: 'whatsapp_sent', country: '', q: '', page: 1, pageSize: 50 }, '', TUESDAY)).total, 1);
 
     // Editing, with a bad address refused.

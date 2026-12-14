@@ -17,9 +17,7 @@ const FILTERS = [
   { id: 'email_now', label: 'Good time to email now' },
   { id: 'queued', label: 'Waiting to send' },
   { id: 'failed', label: 'Email failed' },
-  { id: 'whatsapp_only', label: 'WhatsApp or call only (no email)' },
   { id: 'whatsapp_sent', label: 'WhatsApp sent' },
-  { id: 'no_contact', label: 'No contact found' },
   { id: 'put_aside', label: 'Put aside' },
 ];
 const PAGE_SIZES = [50, 100, 250, 500];
@@ -152,12 +150,12 @@ export default function Companies({ types, settings, counts, refreshKey, onChang
   return (
     <div>
       <details className={`${panel} mb-4`}>
-        <summary className="px-4 py-3 text-[15px] font-semibold text-[#f6f4ee] cursor-pointer select-none">
+        <summary className="px-4 py-3 text-[18px] font-semibold text-[#f6f4ee] cursor-pointer select-none">
           More tools <span className="font-normal text-[#b3ae9f]">(add a company by hand, clear the list)</span>
         </summary>
         <div className="px-4 pb-4 space-y-4">
           <div>
-            <p className="text-[13px] font-medium text-[#e2ded2] mb-1.5">Add a company by hand</p>
+            <p className="text-[16px] font-medium text-[#e2ded2] mb-1.5">Add a company by hand</p>
             <div className="grid grid-cols-1 sm:grid-cols-[1.5fr_1fr_1.2fr_auto] gap-2">
               <input value={handSite} onChange={e => setHandSite(e.target.value)} placeholder="theircompany.com" className={input} />
               <input value={handCountry} onChange={e => setHandCountry(e.target.value)} list="hand-countries" placeholder="Country" className={input} />
@@ -166,7 +164,7 @@ export default function Companies({ types, settings, counts, refreshKey, onChang
               <button onClick={addByHand} disabled={acting || handSite.trim().length < 4} className={`${primaryButton} !h-10 !px-4`}>Add</button>
             </div>
           </div>
-          <div className="flex flex-wrap items-center gap-3 text-[13px] text-[#e2ded2]">
+          <div className="flex flex-wrap items-center gap-3 text-[16px] text-[#e2ded2]">
             <span>{counts ? `${counts.toSend + counts.putAside} companies were never emailed. ` : ''}Emailed companies always stay, so nobody gets a first email twice.</span>
             <button onClick={clearAll} disabled={acting} className={`${plainButton} !text-[#e0705f]`}>Clear companies not emailed</button>
           </div>
@@ -174,7 +172,7 @@ export default function Companies({ types, settings, counts, refreshKey, onChang
       </details>
 
       <div className={`${panel} px-4 py-3.5 mb-4`}>
-        <p className="text-[15px] font-semibold text-[#f6f4ee] mb-2">Send the next {batch} ready companies?</p>
+        <p className="text-[18px] font-semibold text-[#f6f4ee] mb-2">Send the next {batch} ready companies?</p>
         <div className="flex flex-wrap items-center gap-2.5">
           <select value={batch} onChange={e => setBatch(Number(e.target.value))} className={select}>
             {[25, 50, 100].map(n => <option key={n} value={n}>{n} at a time</option>)}
@@ -182,20 +180,19 @@ export default function Companies({ types, settings, counts, refreshKey, onChang
           <button onClick={sendNext} disabled={acting || !counts || counts.ready === 0} className={primaryButton}>
             {acting && <Loader2 className="w-3.5 h-3.5 animate-spin" />} Send the next {batch} automatically
           </button>
-          <span className="text-[13px] text-[#b3ae9f]">Each one goes at its own best time, with your email words from Settings and keys.</span>
+          <span className="text-[16px] text-[#b3ae9f]">Each one goes at its own best time, with your email words from Settings and keys.</span>
         </div>
       </div>
 
       {counts && (
-        <p className={`${panel} px-4 py-3 mb-3 text-[13.5px] text-[#e2ded2] leading-relaxed`}>
+        <p className={`${panel} px-4 py-3 mb-3 text-[16px] text-[#e2ded2] leading-relaxed`}>
           <span className="font-semibold text-[#f6f4ee]">All countries:</span>{' '}
           <button onClick={() => pick('to_send')} className={link}>{counts.toSend} to send</button> (<button onClick={() => pick('ready')} className="hover:underline">{counts.ready} ready</button>) ·{' '}
           <button onClick={() => pick('queued')} className={link}>{counts.queued} waiting</button> ·{' '}
           <span className="font-semibold text-[#8fd18c]">{counts.emailed} emailed</span> ·{' '}
           <button onClick={() => pick('failed')} className={link}>{counts.failed} failed</button> ·{' '}
           <button onClick={() => pick('put_aside')} className={link}>Put aside {counts.putAside}</button> ·{' '}
-          {counts.noWebsite} no website, {counts.siteClosed} website does not open, {counts.noEmail} no email found, {counts.reading} still being read ·{' '}
-          <button onClick={() => pick('whatsapp_only')} className={link}>{counts.whatsappOnly} WhatsApp or call only</button> (no email, but a phone)
+          {counts.reading} websites still being read · {counts.noEmail} with no email address are left out
         </p>
       )}
 
@@ -210,7 +207,7 @@ export default function Companies({ types, settings, counts, refreshKey, onChang
         <form onSubmit={e => { e.preventDefault(); setPage(1); setAppliedQuery(query.trim()); }} className="flex-1 min-w-[12rem]">
           <input value={query} onChange={e => setQuery(e.target.value)} placeholder="Search name, website, email, town (press Enter)" className={input} />
         </form>
-        <span className="text-[13px] text-[#b3ae9f]">Show</span>
+        <span className="text-[16px] text-[#b3ae9f]">Show</span>
         <select value={pageSize} onChange={e => { setPageSize(Number(e.target.value)); setPage(1); }} className={select}>
           {PAGE_SIZES.map(n => <option key={n} value={n}>{n} a page</option>)}
         </select>
@@ -222,7 +219,7 @@ export default function Companies({ types, settings, counts, refreshKey, onChang
           <option value="now">As soon as possible</option>
         </select>
         {mode === 'at' && <input type="datetime-local" value={sendAt} onChange={e => setSendAt(e.target.value)} className={`${input} !w-auto`} />}
-        <label className="flex items-center gap-2 text-[13px] text-[#e2ded2] cursor-pointer">
+        <label className="flex items-center gap-2 text-[16px] text-[#e2ded2] cursor-pointer">
           <input type="checkbox" checked={followUp} onChange={e => setFollowUp(e.target.checked)} className="accent-[#3d8547]" />
           Follow up once after {settings?.followUpDays ?? 4} days if no reply
         </label>
@@ -239,8 +236,8 @@ export default function Companies({ types, settings, counts, refreshKey, onChang
         )}
       </div>
 
-      {(note || error) && <p className={`text-[13.5px] mb-3 ${error ? 'text-[#e0705f]' : 'text-[#8fd18c]'}`}>{error || note}</p>}
-      {listError && <p className="text-[13.5px] text-[#e0705f] mb-3">{listError}</p>}
+      {(note || error) && <p className={`text-[16px] mb-3 ${error ? 'text-[#e0705f]' : 'text-[#8fd18c]'}`}>{error || note}</p>}
+      {listError && <p className="text-[16px] text-[#e0705f] mb-3">{listError}</p>}
       {loading && <div className="flex items-center justify-center py-16 text-[#b3ae9f] text-sm gap-2"><Loader2 className="w-5 h-5 animate-spin" /> Loading</div>}
       {!loading && !listError && rows.length === 0 && (
         <p className={`${panel} p-10 text-center text-sm text-[#b3ae9f]`}>

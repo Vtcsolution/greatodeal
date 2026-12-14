@@ -102,7 +102,7 @@ export default function AdminSidebar({ open, onClose }: AdminSidebarProps) {
         <nav className="flex-1 px-3 py-4 space-y-5 overflow-y-auto">
           {groups.map(group => (
             <div key={group.label}>
-              <div className="px-3 mb-1.5 text-[10px] font-bold uppercase tracking-wider text-white/25">{group.label}</div>
+              <div className="px-3 mb-1.5 text-xs font-bold uppercase tracking-wider text-white/50">{group.label}</div>
               <div className="space-y-0.5">
                 {group.items.map(({ href, icon: Icon, label }) => {
                   const active = pathname === href;
@@ -111,7 +111,7 @@ export default function AdminSidebar({ open, onClose }: AdminSidebarProps) {
                       className={`relative flex items-center gap-3 pl-3.5 pr-3 py-2.5 rounded-xl text-sm font-medium transition-all
                         ${active
                           ? 'bg-[#3d8547] text-white'
-                          : 'text-white/55 hover:bg-white/[0.04] hover:text-white/85'
+                          : 'text-white/80 hover:bg-white/[0.04] hover:text-white'
                         }`}>
                       <span className={`shrink-0 w-7 h-7 rounded-lg flex items-center justify-center transition-colors ${active ? 'text-white' : 'bg-white/[0.04] text-white/40 group-hover:text-white/70'}`}>
                         <Icon className="w-4 h-4" />

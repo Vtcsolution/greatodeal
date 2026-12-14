@@ -8,7 +8,7 @@ import { apiMessage, clock, CompanyRow, input, plainButton, primaryButton, siteL
 const SOCIAL_LABEL: Record<string, string> = { facebook: 'Facebook', instagram: 'Instagram', linkedin: 'LinkedIn', tiktok: 'TikTok', youtube: 'YouTube', x: 'X' };
 const SOURCE_LABEL: Record<string, string> = { osm: 'OpenStreetMap', tomtom: 'TomTom', geoapify: 'Geoapify', google: 'Google' };
 const badge = (tone: 'green' | 'red' | 'amber' | 'plain') =>
-  `inline-flex items-center h-6 px-2 rounded-full border text-xs font-medium whitespace-nowrap ${{
+  `inline-flex items-center h-6 px-2 rounded-full border text-sm font-medium whitespace-nowrap ${{
     green: 'border-[#3d8547] text-[#8fd18c]', red: 'border-red-500/40 text-[#e0705f]', amber: 'border-[#c9a13b]/50 text-[#e0c36a]', plain: 'border-[#4d4a40] text-[#e2ded2]',
   }[tone]}`;
 
@@ -21,7 +21,7 @@ function CopyButton({ text }: { text: string }) {
       setTimeout(() => setDone(false), 1500);
     } catch { /* the browser refused: nothing to do */ }
   };
-  return <button onClick={copy} className="h-6 px-2 rounded-full border border-[#4d4a40] text-xs text-[#e2ded2] hover:bg-white/[0.06]">{done ? 'Copied' : 'Copy'}</button>;
+  return <button onClick={copy} className="h-6 px-2 rounded-full border border-[#4d4a40] text-sm text-[#e2ded2] hover:bg-white/[0.06]">{done ? 'Copied' : 'Copy'}</button>;
 }
 
 function missing(row: CompanyRow): string {
@@ -99,7 +99,7 @@ export default function CompanyCard({ row, typeLabel, ticked, busy, onTick, onSe
               {row.whatsappSentAt && <span className={badge('green')}>WhatsApp sent {when(row.whatsappSentAt)}</span>}
               {row.putAside && <span className={badge('plain')}>Put aside</span>}
             </p>
-            <p className="text-[13px] text-[#b3ae9f] mt-0.5">
+            <p className="text-[16px] text-[#b3ae9f] mt-0.5">
               {row.website && <a href={siteLink(row.website)} target="_blank" rel="noopener noreferrer nofollow" className="text-[#8fd18c] hover:underline">{siteLabel(row.website)}</a>}
               {[row.website ? '' : null, typeLabel, [row.town, row.country].filter(Boolean).join(', '), sources].filter(v => v !== null && v !== '').map((v, i) => <span key={i}>{(i > 0 || row.website) && ' · '}{v}</span>)}
             </p>
@@ -121,14 +121,14 @@ export default function CompanyCard({ row, typeLabel, ticked, busy, onTick, onSe
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-[1.2fr_1.4fr_1fr_1fr_auto] gap-2 items-end mt-3">
           {([['name', 'Name'], ['email', 'Email'], ['phone', 'Phone'], ['whatsapp', 'WhatsApp number']] as const).map(([key, text]) => (
             <div key={key}>
-              <label className="block text-xs text-[#b3ae9f] mb-1">{text}</label>
+              <label className="block text-sm text-[#b3ae9f] mb-1">{text}</label>
               <input value={form[key]} onChange={e => setForm(f => ({ ...f, [key]: e.target.value }))} className={input} />
             </div>
           ))}
           <button onClick={saveEdit} className={`${primaryButton} !h-10 !px-4`}>Save</button>
         </div>
       ) : (
-        <div className="grid grid-cols-[auto_1fr] sm:grid-cols-[auto_1fr_auto_1fr] gap-x-4 gap-y-1.5 mt-3 px-3 py-2.5 bg-[#141410]/60 border border-[#3a372f]/60 rounded-xl text-[13.5px]">
+        <div className="grid grid-cols-[auto_1fr] sm:grid-cols-[auto_1fr_auto_1fr] gap-x-4 gap-y-1.5 mt-3 px-3 py-2.5 bg-[#141410]/60 border border-[#3a372f]/60 rounded-xl text-[16px]">
           <span className="text-[#b3ae9f]">Email</span>
           <span className="flex flex-wrap items-center gap-2 text-[#f6f4ee] break-all">{row.email ? <>{row.email} <CopyButton text={row.email} /></> : <span className="text-[#8c8779]">None found</span>}</span>
           <span className="text-[#b3ae9f]">Phone</span>
@@ -149,14 +149,14 @@ export default function CompanyCard({ row, typeLabel, ticked, busy, onTick, onSe
 
       {row.timeZone && (
         <>
-          <p className="text-[13px] text-[#b3ae9f] mt-3">Their time now: <span className="font-semibold text-[#f6f4ee]">{clock(new Date(), row.timeZone)}</span> ({zoneCity(row.timeZone)})</p>
+          <p className="text-[16px] text-[#b3ae9f] mt-3">Their time now: <span className="font-semibold text-[#f6f4ee]">{clock(new Date(), row.timeZone)}</span> ({zoneCity(row.timeZone)})</p>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 mt-2">
-            <div className="px-3 py-2.5 bg-[#141410]/60 border border-[#3a372f]/60 rounded-xl text-[13px]">
+            <div className="px-3 py-2.5 bg-[#141410]/60 border border-[#3a372f]/60 rounded-xl text-[16px]">
               <p className="flex items-center gap-2 font-semibold text-[#f6f4ee]"><Mail className="w-4 h-4 text-[#8fd18c]" /> Best time to email {row.emailNow && <span className={badge('green')}>Now</span>}</p>
               <p className="text-[#e2ded2] mt-1">{row.emailNow ? 'Right now is a good time.' : `${clock(row.bestEmailAt, row.timeZone)} their time = ${clock(row.bestEmailAt)} your time`}</p>
               <p className="text-[#b3ae9f]">Tuesday to Thursday, 9 am to noon, in their time</p>
             </div>
-            <div className="px-3 py-2.5 bg-[#141410]/60 border border-[#3a372f]/60 rounded-xl text-[13px]">
+            <div className="px-3 py-2.5 bg-[#141410]/60 border border-[#3a372f]/60 rounded-xl text-[16px]">
               <p className="flex items-center gap-2 font-semibold text-[#f6f4ee]"><Phone className="w-4 h-4 text-[#8fd18c]" /> Best time to call {row.callNow && row.phone && <span className={badge('green')}>Now</span>}</p>
               <p className="text-[#e2ded2] mt-1">{row.callNow ? 'Right now is a good time.' : `${clock(row.bestCallAt, row.timeZone)} their time = ${clock(row.bestCallAt)} your time`}</p>
               <p className="text-[#b3ae9f]">Tuesday to Thursday, 10 to 11:30 am or 2 to 4 pm, in their time</p>
@@ -167,10 +167,10 @@ export default function CompanyCard({ row, typeLabel, ticked, busy, onTick, onSe
       )}
 
       {waNumber && (
-        <div className="mt-2 px-3 py-2.5 bg-[#141410]/60 border border-[#3a372f]/60 rounded-xl text-[13px]">
+        <div className="mt-2 px-3 py-2.5 bg-[#141410]/60 border border-[#3a372f]/60 rounded-xl text-[16px]">
           <p className="font-semibold text-[#f6f4ee] mb-1.5">WhatsApp · the message, ready to send{row.whatsapp ? '' : ' (to the phone number, if it is on WhatsApp)'}:</p>
           <textarea value={message} onChange={e => setMessage(e.target.value)} rows={3}
-            className="w-full px-3 py-2 bg-[#141410] border border-[#4d4a40] rounded-xl text-[13px] text-[#f6f4ee] outline-none focus:border-[#3d8547]" />
+            className="w-full px-3 py-2 bg-[#141410] border border-[#4d4a40] rounded-xl text-[16px] text-[#f6f4ee] outline-none focus:border-[#3d8547]" />
           <div className="flex flex-wrap items-center gap-2 mt-1.5">
             <CopyButton text={message} />
             <a href={`https://wa.me/${waNumber}?text=${encodeURIComponent(message)}`} target="_blank" rel="noopener noreferrer nofollow" className="font-semibold text-[#8fd18c] hover:underline">Open WhatsApp</a>
@@ -181,10 +181,10 @@ export default function CompanyCard({ row, typeLabel, ticked, busy, onTick, onSe
         </div>
       )}
 
-      {row.sendState === 'failed' && <p className="text-[13px] text-[#e0705f] mt-2">Could not send: {row.sendError || 'unknown error'}</p>}
-      {row.siteStatus === 'unreachable' && <p className="text-[13px] text-[#b3ae9f] mt-2">The website did not answer. It will be tried again.</p>}
-      {row.siteStatus === 'blocked' && <p className="text-[13px] text-[#b3ae9f] mt-2">The website may not be read: {row.siteError}</p>}
-      {(note || error) && <p className={`text-[13px] mt-2 ${error ? 'text-[#e0705f]' : 'text-[#8fd18c]'}`}>{error || note}</p>}
+      {row.sendState === 'failed' && <p className="text-[16px] text-[#e0705f] mt-2">Could not send: {row.sendError || 'unknown error'}</p>}
+      {row.siteStatus === 'unreachable' && <p className="text-[16px] text-[#b3ae9f] mt-2">The website did not answer. It will be tried again.</p>}
+      {row.siteStatus === 'blocked' && <p className="text-[16px] text-[#b3ae9f] mt-2">The website may not be read: {row.siteError}</p>}
+      {(note || error) && <p className={`text-[16px] mt-2 ${error ? 'text-[#e0705f]' : 'text-[#8fd18c]'}`}>{error || note}</p>}
     </div>
   );
 }

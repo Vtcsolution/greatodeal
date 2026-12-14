@@ -60,7 +60,7 @@ export default function EmailSettings({ settings, onSaved, startOpen = false }: 
           <Mail className="w-5 h-5 text-[#8fd18c]" />
           <span>
             <span className="block text-base font-semibold text-[#f6f4ee]">The email</span>
-            <span className="block text-xs text-[#b3ae9f]">
+            <span className="block text-sm text-[#b3ae9f]">
               {settings.postalAddress ? 'Subject, text, follow-up and your postal address.' : 'Add your postal address before you can send.'}
             </span>
           </span>
@@ -70,7 +70,7 @@ export default function EmailSettings({ settings, onSaved, startOpen = false }: 
 
       {open && (
         <div className="px-4 sm:px-6 pb-6 space-y-4">
-          <p className="text-xs text-[#b3ae9f]">
+          <p className="text-sm text-[#b3ae9f]">
             Use these words and they are filled in for each company: {'{company}'} {'{town}'} {'{type}'} {'{missing}'}. {'{missing}'} is what the website read found lacking, for example "a live chat".
           </p>
           <div>
