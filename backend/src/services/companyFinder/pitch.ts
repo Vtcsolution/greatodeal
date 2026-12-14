@@ -36,28 +36,37 @@ export interface BuiltEmail {
   headers: Record<string, string>;
 }
 
-export const DEFAULT_SUBJECT = 'Quick idea for {company}';
+export const DEFAULT_SUBJECT = '{company}: enquiries that arrive after closing time';
 export const DEFAULT_BODY = [
   'Hi,',
   '',
   'I had a look at the {company} website and noticed it does not have {missing} yet.',
   '',
-  'We set this up for {type} so new enquiries get an answer straight away, also in the evening and at weekends. It usually takes a few days and you do not need to change your website.',
+  'Many customers now call or message in the evening and at weekends, and they often go with the business that answers first. An enquiry that waits until the next morning may already be booked somewhere else.',
   '',
-  'Would it help if I sent a short example made for {company}? A one-line reply is enough.',
+  'We build AI assistants for {type} that close this gap:',
+  '- they answer calls, website chat and WhatsApp in seconds, day and night',
+  '- they take bookings and send reminders',
+  '- they follow up with every new enquiry, so none is forgotten',
+  '',
+  'Your team keeps doing its work and the assistant handles the repeat questions. Setup takes a few days and your website stays as it is.',
+  '',
+  'Can I send you a short demo made for {company}, so you can see it answer as your own business? A one-line reply is enough.',
   '',
   'Zia Shafique',
   'Greatodeal',
+  'https://greatodeal.com',
 ].join('\n');
 export const DEFAULT_FOLLOW_UP = [
   'Hi,',
   '',
-  'I wrote a few days ago about adding {missing} to the {company} website. I know inboxes get busy, so this is my one and only follow-up.',
+  'I wrote a few days ago about an AI assistant that answers enquiries for {company} day and night. I know inboxes get busy, so this is my one and only follow-up.',
   '',
-  'If it is of interest, just reply and I will send a short example. If not, no problem at all.',
+  'If you would like to see it, just reply and I will send a short demo made for {company}. If not, no problem at all.',
   '',
   'Zia Shafique',
   'Greatodeal',
+  'https://greatodeal.com',
 ].join('\n');
 
 // What each kind of business calls itself in a sentence ("We set this up for dental practices").
