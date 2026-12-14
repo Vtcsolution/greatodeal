@@ -63,7 +63,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
 
   const page = currentPage(pathname);
   // Find companies uses the warm dark look and a one-line top bar.
-  const finder = !!pathname?.startsWith('/admin/dashboard/find-companies');
+  const finder = !!pathname && /^\/admin\/dashboard\/(find|emailed)-companies/.test(pathname);
 
   return (
     <NotificationProvider>
@@ -82,7 +82,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
           <header className={`hidden lg:flex sticky top-0 z-30 backdrop-blur-md border-b px-7 py-4 items-center justify-between ${finder ? 'bg-[#141410]/90 border-[#3a372f]' : 'bg-[#0F0F0F]/85 border-white/[0.06]'}`}>
             {finder ? (
               <div className="min-w-0 text-[15px] text-[#b3ae9f]">
-                Admin <span className="mx-1.5">/</span> {page?.group || 'Overview'} <span className="mx-1.5">/</span> <span className="font-semibold text-[#f6f4ee]">Find companies</span>
+                Admin <span className="mx-1.5">/</span> {page?.group || 'Overview'} <span className="mx-1.5">/</span> <span className="font-semibold text-[#f6f4ee]">{page?.label || 'Find companies'}</span>
               </div>
             ) : (
             <div className="min-w-0">

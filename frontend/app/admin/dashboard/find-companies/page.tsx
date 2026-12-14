@@ -2,11 +2,11 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { companyFinderApi } from '@/lib/api';
-import { AlertTriangle, ArrowLeft, ArrowRight, Loader2 } from 'lucide-react';
+import { useRouter } from 'next/navigation';
+import { AlertTriangle, ArrowRight, Loader2 } from 'lucide-react';
 import Autopilot from './Autopilot';
 import type { BestPlace } from './bestPlaces';
 import Companies from './Companies';
-import Emailed from './Emailed';
 import type { FinderSettings } from './EmailSettings';
 import FindForm, { Preset } from './FindForm';
 import Setup from './Setup';
@@ -16,8 +16,7 @@ const share = (part: number, whole: number) => (whole > 0 ? `${Math.round((part 
 
 /** Find companies: autopilot, search and the list on one page; emailed companies one click away. */
 export default function FindCompaniesPage() {
-  const [view, setView] = useState<'main' | 'emailed'>('main');
-  const [emailedFilter, setEmailedFilter] = useState('all');
+  const router = useRouter();
   const [stats, setStats] = useState<{ sent: number; opened: number; clicked: number; replied: number } | null>(null);
   const [types, setTypes] = useState<Option[]>([]);
   const [sources, setSources] = useState<SourceOption[]>([]);
@@ -50,20 +49,15 @@ export default function FindCompaniesPage() {
   }, []);
 
   useEffect(() => {
-    if (new URLSearchParams(window.location.search).get('tab') === 'emailed') setView('emailed');
+    if (new URLSearchParams(window.location.search).get('tab') === 'emailed') router.replace('/admin/dashboard/emailed-companies');
     Promise.all([loadOptions(), loadSettings(), loadCounts()])
       .catch(err => setError(apiMessage(err, 'Could not load Find companies.')))
       .finally(() => setLoading(false));
     const timer = setInterval(() => { loadCounts().catch(() => undefined); }, 30000);
     return () => clearInterval(timer);
-  }, [loadOptions, loadSettings, loadCounts]);
+  }, [loadOptions, loadSettings, loadCounts, router]);
 
-  const show = (next: 'main' | 'emailed', filter = 'all') => {
-    setEmailedFilter(filter);
-    setView(next);
-    window.history.replaceState(null, '', next === 'emailed' ? `${window.location.pathname}?tab=emailed` : window.location.pathname);
-    window.scrollTo({ top: 0 });
-  };
+  const showEmailed = (filter = 'all') => router.push(`/admin/dashboard/emailed-companies${filter === 'all' ? '' : `?filter=${filter}`}`);
 
   const saveAddress = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -96,23 +90,6 @@ export default function FindCompaniesPage() {
   const searchDone = useCallback(() => { setRefreshKey(k => k + 1); refreshCounts(); }, [refreshCounts]);
   const strong = 'font-semibold text-[#f6f4ee]';
 
-  if (view === 'emailed') {
-    return (
-      <div className="max-w-[1550px] mx-auto px-4 py-6 sm:px-6 lg:px-8 lg:py-8 text-[#f6f4ee]">
-        <div className="flex flex-wrap items-end justify-between gap-3 mb-5">
-          <div>
-            <h1 className="text-xl font-medium">Emailed companies</h1>
-            <p className="text-sm text-[#b3ae9f]">Every company that got its email. It stays here for good and is never emailed a first time again.</p>
-          </div>
-          <button onClick={() => show('main')} className="inline-flex items-center gap-1.5 text-sm font-semibold text-[#8fd18c] hover:underline">
-            <ArrowLeft className="w-4 h-4" /> Find companies
-          </button>
-        </div>
-        <Emailed key={emailedFilter} startFilter={emailedFilter} />
-      </div>
-    );
-  }
-
   return (
     <div className="max-w-[1550px] mx-auto px-4 py-6 sm:px-6 lg:px-8 lg:py-8 text-[#f6f4ee]">
       <div className="flex flex-wrap items-end justify-between gap-3 mb-2">
@@ -120,7 +97,7 @@ export default function FindCompaniesPage() {
           <h1 className="text-xl font-medium">Find companies</h1>
           <p className="text-sm text-[#b3ae9f]">Find independent businesses, read their websites, and email each one once, at its best time.</p>
         </div>
-        <button onClick={() => show('emailed')} className="inline-flex items-center gap-1.5 text-sm font-semibold text-[#8fd18c] hover:underline">
+        <button onClick={() => showEmailed()} className="inline-flex items-center gap-1.5 text-sm font-semibold text-[#8fd18c] hover:underline">
           Emailed companies{counts ? ` (${counts.emailed})` : ''} <ArrowRight className="w-4 h-4" />
         </button>
       </div>
@@ -144,7 +121,7 @@ export default function FindCompaniesPage() {
             { id: 'clicked', label: 'Clicked', n: stats.clicked, note: share(stats.clicked, stats.sent) },
             { id: 'replied', label: 'Replied', n: stats.replied, note: share(stats.replied, stats.sent) },
           ].map(c => (
-            <button key={c.id} onClick={() => show('emailed', c.id)} className={`${panel} p-4 text-left hover:border-[#3d8547] transition-colors`}>
+            <button key={c.id} onClick={() => showEmailed(c.id)} className={`${panel} p-4 text-left hover:border-[#3d8547] transition-colors`}>
               <span className="block text-[16px] font-medium text-[#b3ae9f]">{c.label}</span>
               <span className="block text-2xl font-bold text-[#f6f4ee] mt-0.5">{c.n}</span>
               <span className="block text-sm text-[#b3ae9f] mt-0.5">{c.note} · see the list</span>
