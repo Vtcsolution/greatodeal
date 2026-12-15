@@ -339,6 +339,13 @@ export const ANALYSIS = [
   { type: 'string', name: 'contact_email', description: 'The email address they gave, if any, written as a real address like name@company.com (no spaces, no at or dot words).' },
   { type: 'string', name: 'callback_time', description: 'When they asked to be called back, in their words, if they did.' },
   { type: 'string', name: 'next_step', description: 'One short sentence: what the Greatodeal team should do next for this business.' },
+  {
+    type: 'number', name: 'lead_score',
+    description: 'How likely this business is to become a customer, as a whole number from 0 to 100. 85 to 100: said yes to the demo or asked for a meeting. '
+      + '60 to 84: real interest or a real problem we solve, but no clear yes yet (asked questions, asked to be called back). 30 to 59: polite, listened, no clear interest. '
+      + '1 to 29: said no. 0: asked never to be called again. Leave empty when nobody talked (voicemail, no answer, wrong number).',
+  },
+  { type: 'string', name: 'lead_reason', description: 'One short sentence: why this score. Name what they said that shows interest or the lack of it.' },
 ];
 
 export const inboundBegin = (name: string) => `Hello, you've reached Greatodeal, this is ${name}. How can I help?`;
@@ -379,6 +386,13 @@ export const INBOUND_ANALYSIS = [
   { type: 'string', name: 'contact_name', description: "The caller's name, if they gave it." },
   { type: 'string', name: 'contact_email', description: "The caller's email address, if they gave it, written as a real address." },
   { type: 'string', name: 'next_step', description: 'One short sentence: what the Greatodeal team must do for this caller. Empty if nothing.' },
+  {
+    type: 'number', name: 'lead_score',
+    description: 'How likely this business is to become a customer, as a whole number from 0 to 100. 85 to 100: said yes to the demo or asked for a meeting. '
+      + '60 to 84: real interest or a real problem we solve, but no clear yes yet (asked questions, asked to be called back). 30 to 59: polite, listened, no clear interest. '
+      + '1 to 29: said no. 0: asked never to be called again. Leave empty when nobody talked (voicemail, no answer, wrong number).',
+  },
+  { type: 'string', name: 'lead_reason', description: 'One short sentence: why this score. Name what they said that shows interest or the lack of it.' },
 ];
 
 /* ---------- things the tests replace ---------- */
@@ -769,6 +783,21 @@ function outcomeOf(data: any): string {
   return String(data.transcript || '').trim() ? 'unknown' : 'no_answer';
 }
 
+// When the voice platform gave no score: a fair one from how the call ended.
+const SCORE_BY_OUTCOME: Record<string, number> = { interested: 85, callback: 60, gatekeeper: 35, unknown: 30, inbound: 50, not_interested: 10, do_not_call: 0 };
+
+/** 0 to 100: how hot the lead is after this call. null when nobody talked. */
+export function leadScore(outcome: string, given: unknown): number | null {
+  if (['no_answer', 'voicemail', 'wrong_number'].includes(outcome)) return null;
+  const n = typeof given === 'number' ? given : typeof given === 'string' && given.trim() !== '' ? Number(given) : NaN;
+  if (Number.isFinite(n)) return Math.max(0, Math.min(100, Math.round(n)));
+  return outcome in SCORE_BY_OUTCOME ? SCORE_BY_OUTCOME[outcome] : null;
+}
+
+/** Hot from 70, warm from 40, cold below. '' when there is no score. */
+export const leadTemp = (score: number | null | undefined): '' | 'hot' | 'warm' | 'cold' =>
+  score === null || score === undefined ? '' : score >= 70 ? 'hot' : score >= 40 ? 'warm' : 'cold';
+
 export const INFO_SUBJECT = '{company}: the details, as promised on the phone';
 export const INFO_BODY = [
   'Hi {who},',
@@ -840,20 +869,27 @@ export async function record(call: any, data: any, final: boolean): Promise<void
     summary: text(analysis.call_summary, call.summary, 4000), nextStep: text(custom.next_step, call.next_step, 500), contactName: text(custom.contact_name, call.contact_name, 160),
     contactEmail: text(custom.contact_email, call.contact_email, 255), callbackTime: text(custom.callback_time, call.callback_time, 160),
     transcript: text(data.transcript, call.transcript, 60000), recordingUrl: text(data.recording_url, call.recording_url, 600),
+    leadReason: text(custom.lead_reason, call.lead_reason, 300),
   };
+  // the score comes with the summary; before that, an earlier score is kept
+  const talked = String(data.transcript || call.transcript || '').trim() !== '';
+  const score = !talked ? null : custom.lead_score !== undefined && custom.lead_score !== null && custom.lead_score !== '' ? leadScore(outcome, custom.lead_score)
+    : call.lead_score ?? (final ? leadScore(outcome, undefined) : null);
   await db().query(
     `UPDATE company_calls SET status = 'done', outcome = $2, seconds = $3, started_at = COALESCE($4::timestamptz, started_at), ended_at = COALESCE($5::timestamptz, ended_at, now()),
-       summary = $6, next_step = $7, contact_name = $8, contact_email = $9, callback_time = $10, transcript = $11, recording_url = $12, updated_at = now()
+       summary = $6, next_step = $7, contact_name = $8, contact_email = $9, callback_time = $10, transcript = $11, recording_url = $12,
+       lead_score = $13, lead_reason = $14, updated_at = now()
      WHERE id = $1`,
     [call.id, outcome, seconds, at(data.start_timestamp), at(data.end_timestamp), next.summary, next.nextStep, next.contactName, next.contactEmail, next.callbackTime,
-      next.transcript, next.recordingUrl]
+      next.transcript, next.recordingUrl, score, score === null ? '' : next.leadReason]
   );
+  const heat = score === null ? '' : `Lead: ${leadTemp(score)}, ${score}%${next.leadReason ? ` (${next.leadReason})` : ''}`;
 
   if (call.mode === 'inbound') {
     if (final && (next.summary || next.nextStep) && !call.told) {
       await db().query('UPDATE company_calls SET told = true WHERE id = $1', [call.id]);
       const who = String(custom.caller_type || 'caller');
-      await tell(`Phone call from a ${who}`, [`From: ${call.from_number || 'number hidden'}`, next.contactName && `Name: ${next.contactName}`, next.contactEmail && `Email: ${next.contactEmail}`,
+      await tell(`Phone call from a ${who}`, [heat, `From: ${call.from_number || 'number hidden'}`, next.contactName && `Name: ${next.contactName}`, next.contactEmail && `Email: ${next.contactEmail}`,
         next.nextStep && `To do: ${next.nextStep}`, next.summary && `What was said: ${next.summary}`], call.id);
     }
     return;
@@ -871,7 +907,7 @@ export async function record(call: any, data: any, final: boolean): Promise<void
   if (outcome === 'interested' || outcome === 'callback') {
     const infoNote = (await db().query('SELECT info_note FROM company_calls WHERE id = $1', [call.id])).rows[0]?.info_note || '';
     const title = `AI call: ${row.name} ${outcome === 'interested' ? 'wants the details' : 'asked for a call back'}`;
-    await tell(title, [`Company: ${row.name} (${row.town || row.country || 'place not known'})`, `Phone: ${call.to_number || row.phone}`, next.contactName && `Spoke to: ${next.contactName}`,
+    await tell(title, [heat, `Company: ${row.name} (${row.town || row.country || 'place not known'})`, `Phone: ${call.to_number || row.phone}`, next.contactName && `Spoke to: ${next.contactName}`,
       next.contactEmail && `Email they gave: ${next.contactEmail}`, next.callbackTime && `Call back: ${next.callbackTime}`, infoNote && `Email: ${infoNote}`,
       next.nextStep && `Next: ${next.nextStep}`, next.summary && `What was said: ${next.summary}`], call.id);
   }

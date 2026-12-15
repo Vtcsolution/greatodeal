@@ -3,7 +3,7 @@ import { db, iso, pgConfigured } from '../config/pg';
 import { ensureFinderSchema } from '../db/finderSchema';
 import {
   askAboutStuck, blocked, callable, callByHand, CallError, cleanNumber, countryList, daysOf, e164, getCallSettings, hook, HOOK_URL, hoursOf, hoursText, isSetUp,
-  isWarm, missingWords, nextTime, OUTCOMES, parseHours, queueReady, retime, saveCallSettings, saveVoiceKey, setup, signatureOk, takeBack, testCall, voiceKey,
+  isWarm, leadTemp, missingWords, nextTime, OUTCOMES, parseHours, queueReady, retime, saveCallSettings, saveVoiceKey, setup, signatureOk, takeBack, testCall, voiceKey,
 } from '../services/companyFinder/callAgent';
 import { timeZoneFor } from '../services/companyFinder/country';
 import { fromRow, isId } from '../services/companyFinder/pgStore';
@@ -32,6 +32,9 @@ async function state() {
               count(*) FILTER (WHERE ${REAL} AND outcome = 'interested')::int AS interested,
               count(*) FILTER (WHERE ${REAL} AND outcome = 'callback')::int AS callbacks,
               (COALESCE(sum(seconds) FILTER (WHERE ${REAL}), 0) / 60)::int AS minutes,
+              count(*) FILTER (WHERE ${REAL} AND lead_score >= 70)::int AS hot,
+              count(*) FILTER (WHERE ${REAL} AND lead_score >= 40 AND lead_score < 70)::int AS warm,
+              count(*) FILTER (WHERE ${REAL} AND lead_score < 40)::int AS cold,
               count(*) FILTER (WHERE mode = 'inbound')::int AS incoming
        FROM company_calls`
     )
@@ -252,8 +255,12 @@ export const listCalls = async (req: Request, res: Response): Promise<void> => {
       params.push(outcome);
       where += ` AND k.outcome = $${params.length}`;
     }
+    // hot, warm or cold: by the score the agent gave after the call, hottest first
+    const temp = String(req.query.temp || '');
+    const TEMPS: Record<string, string> = { hot: 'k.lead_score >= 70', warm: 'k.lead_score >= 40 AND k.lead_score < 70', cold: 'k.lead_score < 40' };
+    if (show !== 'line' && TEMPS[temp]) where += ` AND ${TEMPS[temp]}`;
     const total = (await db().query(`SELECT count(*)::int AS n FROM company_calls k WHERE ${where}`, params)).rows[0].n as number;
-    const order = show === 'line' ? 'k.call_after, k.id' : 'COALESCE(k.started_at, k.created_at) DESC, k.id DESC';
+    const order = show === 'line' ? 'k.call_after, k.id' : `${TEMPS[temp] ? 'k.lead_score DESC, ' : ''}COALESCE(k.started_at, k.created_at) DESC, k.id DESC`;
     const { rows } = await db().query(
       `SELECT k.*, c.name, c.town, c.country, c.country_code, c.website, c.phone,
               (SELECT s.lon FROM company_searches s WHERE s.id = c.search_id) AS search_lon,
@@ -273,7 +280,7 @@ export const listCalls = async (req: Request, res: Response): Promise<void> => {
           phone: (r.mode === 'inbound' ? r.from_number : r.to_number) || r.phone || '', status: r.status, mode: r.mode, callAfter: r.call_after,
           localTime: r.company_id ? localClock(r.call_after, timeZoneFor(r.country_code, r.search_lon)) : '', startedAt: r.started_at, seconds: r.seconds, outcome: r.outcome,
           summary: r.summary, nextStep: r.next_step, contactName: r.contact_name, contactEmail: r.contact_email, callbackTime: r.callback_time, transcript: r.transcript,
-          recordingUrl: r.recording_url, error: r.error, infoNote: r.info_note, tries: r.company_id ? r.tries : 1,
+          recordingUrl: r.recording_url, error: r.error, infoNote: r.info_note, leadScore: r.lead_score, leadTemp: leadTemp(r.lead_score), leadReason: r.lead_reason, tries: r.company_id ? r.tries : 1,
         })),
       },
     });

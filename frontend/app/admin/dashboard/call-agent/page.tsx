@@ -32,6 +32,9 @@ interface State {
   interested: number;
   callbacks: number;
   minutes: number;
+  hot: number;
+  warm: number;
+  cold: number;
   incoming: number;
   outcomes: Array<{ outcome: string; n: number }>;
   days: Array<{ day: string; calls: number; interested: number }>;
@@ -208,6 +211,21 @@ export default function CallAgentPage() {
         {tile('Talked to a person', s.talked)}
         {tile('Want the details', s.interested)}
         {tile('Minutes used', s.minutes)}
+      </div>
+
+      <div className={`${panel} p-4 mb-4`}>
+        <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
+          <p className="text-[18px] font-semibold">Leads from the calls</p>
+          <p className="text-sm text-[#b3ae9f]">After each call the agent gives a score from 0 to 100%. Hot: 70 and up. Warm: 40 to 69. Cold: under 40.</p>
+        </div>
+        <div className="grid grid-cols-3 gap-3">
+          {([['hot', 'Hot', '#e0705f', s.hot], ['warm', 'Warm', '#e0b84a', s.warm], ['cold', 'Cold', '#7aa7d9', s.cold]] as const).map(([id, word, color, n]) => (
+            <Link key={id} href="/admin/dashboard/calls" className="rounded-xl border border-[#3a372f] bg-[#141410] p-3 hover:border-[#4d4a40]">
+              <p className="text-[15px] font-semibold" style={{ color }}>{word}</p>
+              <p className="text-2xl font-semibold text-[#f6f4ee]">{n}</p>
+            </Link>
+          ))}
+        </div>
       </div>
 
       <div className="grid lg:grid-cols-2 gap-3 mb-6">

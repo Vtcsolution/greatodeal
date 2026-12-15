@@ -5,7 +5,7 @@ import { PGlite } from '@electric-sql/pglite';
 import { Db, useDbForTests } from '../../../config/pg';
 import { ensureFinderSchema, forgetSchemaForTests } from '../../../db/finderSchema';
 import {
-  askAboutStuck, callByHand, e164, getCallSettings, hook, inWindow, nextTime, outside, parseHours, placeDue, prompt, queueReady, retime, saveCallSettings,
+  askAboutStuck, callByHand, e164, getCallSettings, hook, inWindow, leadScore, leadTemp, nextTime, outside, parseHours, placeDue, prompt, queueReady, retime, saveCallSettings,
   saveVoiceKey, setup, signatureOk, takeBack, testCall, websiteGaps,
 } from '../callAgent';
 import { deleteCompanyRow } from '../pgStore';
@@ -185,7 +185,7 @@ test('AI call agent', async (t) => {
     const data = {
       call_id: call.provider_call_id, start_timestamp: start, end_timestamp: start + 95000, disconnection_reason: 'agent_hangup',
       transcript: 'Agent: Hi\nUser: Yes send it', recording_url: 'https://rec.example/1.wav',
-      call_analysis: { call_summary: 'The owner wants the details.', custom_analysis_data: { outcome: 'interested', contact_name: 'Emma Stone', contact_email: 'emma@bright.example', next_step: 'Make the demo.' } },
+      call_analysis: { call_summary: 'The owner wants the details.', custom_analysis_data: { outcome: 'interested', contact_name: 'Emma Stone', contact_email: 'emma@bright.example', next_step: 'Make the demo.', lead_score: 92, lead_reason: 'Said yes to the demo and gave her email.' } },
     };
     assert.equal(await hook({ event: 'call_analyzed', call: data }), true);
     assert.equal(await hook({ event: 'call_analyzed', call: data }), true); // the same message twice: one email, one alert
@@ -196,6 +196,12 @@ test('AI call agent', async (t) => {
     assert.equal(done.recording_url, 'https://rec.example/1.wav');
     assert.ok(done.transcript.includes('Yes send it'));
     assert.equal(done.info_note, 'Sent to emma@bright.example');
+    assert.equal(done.lead_score, 92);
+    assert.equal(done.lead_reason, 'Said yes to the demo and gave her email.');
+    assert.equal(leadTemp(done.lead_score), 'hot');
+    // no score from the voice platform: a fair one from how the call ended; none when nobody talked
+    assert.deepEqual([leadScore('callback', undefined), leadScore('not_interested', ''), leadScore('interested', '140'), leadScore('no_answer', 80)], [60, 10, 100, null]);
+    assert.deepEqual([leadTemp(60), leadTemp(10), leadTemp(null)], ['warm', 'cold', '']);
     assert.equal(mails.length, 1);
     assert.equal(mails[0].to, 'emma@bright.example');
     assert.equal(mails[0].subject, 'Bright: the details, as promised on the phone');
@@ -215,7 +221,9 @@ test('AI call agent', async (t) => {
     assert.equal(await placeDue(TUESDAY), 1);
     const first = await one(`SELECT * FROM company_calls WHERE company_id = $1`, [id]);
     await hook({ event: 'call_ended', call: { call_id: first.provider_call_id, disconnection_reason: 'dial_no_answer' } });
-    assert.equal((await one('SELECT outcome FROM company_calls WHERE id = $1', [first.id])).outcome, 'no_answer');
+    const unanswered = await one('SELECT outcome, lead_score FROM company_calls WHERE id = $1', [first.id]);
+    assert.equal(unanswered.outcome, 'no_answer');
+    assert.equal(unanswered.lead_score, null, 'nobody talked: no score');
     assert.equal(await queueReady(new Date()), 0, 'not again the same day');
     const later = new Date(Date.now() + 2 * 24 * 60 * 60 * 1000);
     assert.equal(await queueReady(later), 1);
@@ -225,6 +233,7 @@ test('AI call agent', async (t) => {
     const placed = await one('SELECT * FROM company_calls WHERE id = $1', [second.id]);
     await hook({ event: 'call_analyzed', call: { call_id: placed.provider_call_id, transcript: 'User: please do not call again', call_analysis: { custom_analysis_data: { outcome: 'do_not_call' } } } });
     assert.equal((await one('SELECT do_not_call FROM companies WHERE id = $1', [id])).do_not_call, true);
+    assert.equal((await one('SELECT lead_score FROM company_calls WHERE id = $1', [second.id])).lead_score, 0, 'do not call: cold, 0%');
     assert.equal(await queueReady(new Date(later.getTime() + 9 * 24 * 60 * 60 * 1000)), 0);
     assert.equal(told.length, 1, 'no alert for a no');
   });

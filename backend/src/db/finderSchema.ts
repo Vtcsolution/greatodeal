@@ -230,6 +230,14 @@ const MIGRATIONS: Array<{ id: string; statements: string[] }> = [
       `INSERT INTO call_settings (id) VALUES (1)`,
     ],
   },
+  {
+    // How hot the lead is after a call: 0 to 100, and why. Empty when nobody talked.
+    id: '004_call_lead_score',
+    statements: [
+      `ALTER TABLE company_calls ADD COLUMN lead_score INTEGER`,
+      `ALTER TABLE company_calls ADD COLUMN lead_reason TEXT NOT NULL DEFAULT ''`,
+    ],
+  },
 ];
 
 let ready: Promise<void> | null = null;

@@ -27,6 +27,9 @@ export interface CallRow {
   recordingUrl: string;
   error: string;
   infoNote: string;
+  leadScore: number | null;
+  leadTemp: '' | 'hot' | 'warm' | 'cold';
+  leadReason: string;
   tries: number;
 }
 
@@ -42,6 +45,12 @@ export const OUTCOME_LABELS: Record<string, { label: string; color: string }> = 
   inbound: { label: 'Call to us', color: '#8fd18c' },
   unknown: { label: 'Talked, no clear end', color: '#b3ae9f' },
   failed: { label: 'Did not start', color: '#e0705f' },
+};
+
+export const TEMPS: Record<string, { label: string; color: string }> = {
+  hot: { label: 'Hot lead', color: '#e0705f' },
+  warm: { label: 'Warm lead', color: '#e0b84a' },
+  cold: { label: 'Cold lead', color: '#7aa7d9' },
 };
 
 export const length = (seconds: number) => (seconds >= 60 ? `${Math.floor(seconds / 60)} min ${seconds % 60} s` : `${seconds} s`);
@@ -67,6 +76,16 @@ export default function CallCard({ call }: { call: CallRow }) {
           {call.status === 'calling' ? 'On the call now' : o.label}
         </span>
       </div>
+      {call.leadTemp && call.leadScore !== null && (
+        <div className="mt-3 rounded-xl border border-[#3a372f] bg-[#141410] p-3">
+          <div className="flex items-center justify-between gap-3 text-[16px]">
+            <span className="font-semibold" style={{ color: TEMPS[call.leadTemp].color }}>{TEMPS[call.leadTemp].label}</span>
+            <span className="font-semibold text-[#f6f4ee]">{call.leadScore}%</span>
+          </div>
+          <div className="h-2 rounded-full bg-[#3a372f] mt-2"><div className="h-2 rounded-full" style={{ width: `${call.leadScore}%`, background: TEMPS[call.leadTemp].color }} /></div>
+          {call.leadReason && <p className="mt-2 text-[15px] text-[#e2ded2]">{call.leadReason}</p>}
+        </div>
+      )}
       {call.error && <p className="mt-2 text-[16px] text-[#e0705f]">{call.error}</p>}
       {call.summary && <p className="mt-2 text-[16px] text-[#f6f4ee]">{call.summary}</p>}
       <div className="mt-2 grid gap-x-4 gap-y-1 text-[16px] sm:grid-cols-2">
