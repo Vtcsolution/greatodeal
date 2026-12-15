@@ -111,6 +111,8 @@ test('AI call agent', async (t) => {
     assert.ok(sent.some((x) => x.path === '/update-phone-number/+19386669504' && x.body.inbound_agent_id === 'agent_new'));
     const made = sent.find((x) => x.path === '/create-retell-llm')!.body;
     assert.ok(!/\bAI\b/.test(made.begin_message), 'the first words do not mention AI');
+    assert.ok(made.begin_message.includes('from Great O Deal'), 'the name is said as three clear words');
+    assert.ok(!made.general_prompt.includes('Greatodeal') && made.general_prompt.includes('Never say what their website HAS'));
     assert.ok(made.general_prompt.includes('never say you are a human'));
     assert.ok(made.general_prompt.includes('NEVER end the call on the first'));
     assert.ok(made.general_prompt.includes('Never give a price'));
@@ -240,6 +242,12 @@ test('AI call agent', async (t) => {
 
   await t.test('a test call is kept, and a call with no end message is asked about', async () => {
     await assert.rejects(testCall('12345'), /country code/);
+    const real = await addCompany('Mirror', { opens: 0 });
+    await testCall('+447700900123', real); // "call me as" a real company: its own details, my phone
+    const asMirror = sent[sent.length - 1].body;
+    assert.equal(asMirror.to_number, '+447700900123');
+    assert.equal(asMirror.retell_llm_dynamic_variables.company_name, 'Mirror');
+    await db.query(`DELETE FROM company_calls WHERE mode = 'test'`);
     await testCall('+447700900123');
     const call = await one(`SELECT * FROM company_calls WHERE mode = 'test'`);
     assert.equal(call.status, 'calling');

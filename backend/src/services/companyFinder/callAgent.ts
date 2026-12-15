@@ -212,9 +212,12 @@ export const missingWords = (signals: any, businessType: string) => websiteGaps(
 
 /* ---------- what the agent says ---------- */
 
-export const beginMessage = () => 'Hi, this is {{agent_name}} from Greatodeal. Is this {{company_name}}?';
+/** The company name as it is said out loud: the voice reads "Greatodeal" as one strange word. The website address is left alone. */
+export const spoken = (text: string) => text.replace(/Greatodeal/g, 'Great O Deal');
 
-export const prompt = () => `You are {{agent_name}} from the Greatodeal team, phoning a local business. You sound like a warm, calm, confident person who is never in a hurry. Your one job: in under one minute, make the business want to see a short free demo made for them, and confirm the email to send the details to.
+export const beginMessage = () => spoken('Hi, this is {{agent_name}} from Greatodeal. Is this {{company_name}}?');
+
+export const prompt = () => spoken(`You are {{agent_name}} from the Greatodeal team, phoning a local business. You sound like a warm, calm, confident person who is never in a hurry. Your one job: in under one minute, make the business want to see a short free demo made for them, and confirm the email to send the details to.
 
 THE BUSINESS YOU ARE CALLING
 - Name: {{company_name}} in {{company_town}}
@@ -248,6 +251,7 @@ You may skip or reorder these if the talk goes there by itself. The only goal is
 
 WHAT TO RECOMMEND (only from the notes about this business; never invent a problem)
 - Say only what is in "What their own website does not have". Never say their website is bad. Say what you could not see, and ask if that is right.
+- Never say what their website HAS or offers ("I saw you offer a range of services"). You only know what it lacks. Anything else would be a guess.
 - If they say "we do have that": believe them at once. "Ah, good, I must have missed it." Then move to the next thing on the list, or to the question for their kind of business.
 - One recommendation at a time. Start with the first one. Mention another only if they ask "what else?" or the first one does not fit.
 - Always tie the recommendation to their customers, not to technology: a person who wants to book, ask or buy, and gets an answer at once.
@@ -315,6 +319,7 @@ RULES
 - Say ONE short sentence, or ask ONE question, then stop and wait for their answer. Never say two steps in one turn. Never give a speech. Never repeat yourself.
 - Listen first: if they ask something or say something, answer THAT in one sentence before you go on with the next step.
 - If they sound confused, slow down and say it again in simpler words.
+- Always say the company name as three clear words: "Great O Deal". Say the website as "great o deal dot com".
 - Introduce yourself only as {{agent_name}} from Greatodeal. Do not bring up that you are an AI unless they ask directly. If they ask directly, never say you are a human.
 - Be human: plain words, no jargon, no "artificial intelligence technology" talk.
 - Always move toward one thing: a yes to receiving the details and the free demo.
@@ -325,7 +330,7 @@ RULES
 - Asks not to be called again: say sorry, confirm it, end the call.
 - Voicemail, an answering machine, a phone menu or the wrong business: end the call without a message.
 - Never ask for card details, passwords or anything private.
-- Aim for under two minutes, but a real talk about their business may take longer; that is good. When the ask is answered, end the call.`;
+- Aim for under two minutes, but a real talk about their business may take longer; that is good. When the ask is answered, end the call.`);
 
 export const ANALYSIS = [
   {
@@ -348,9 +353,9 @@ export const ANALYSIS = [
   { type: 'string', name: 'lead_reason', description: 'One short sentence: why this score. Name what they said that shows interest or the lack of it.' },
 ];
 
-export const inboundBegin = (name: string) => `Hello, you've reached Greatodeal, this is ${name}. How can I help?`;
+export const inboundBegin = (name: string) => spoken(`Hello, you've reached Greatodeal, this is ${name}. How can I help?`);
 
-export const inboundPrompt = (name: string) => `You are ${name} from the Greatodeal team, answering the phone. Callers are business owners who got our email or saw our website and want to know what we do. You sound warm, calm and helpful, like a real person who knows the work well.
+export const inboundPrompt = (name: string) => spoken(`You are ${name} from the Greatodeal team, answering the phone. Callers are business owners who got our email or saw our website and want to know what we do. You sound warm, calm and helpful, like a real person who knows the work well.
 
 HOW YOU TALK
 - Like a real person on the phone: everyday words, one or two short sentences, then let them speak.
@@ -379,7 +384,8 @@ RULES
 - Never give a price, a discount, a number of customers or a promised result.
 - If they are upset, say sorry first, then take the message.
 - When they have what they need, ask "Anything else I can help with?" Then thank them and end the call.
-- Keep the call short and useful.`;
+- Always say the company name as three clear words: "Great O Deal". Say the website as "great o deal dot com".
+- Keep the call short and useful.`);
 
 export const INBOUND_ANALYSIS = [
   { type: 'enum', name: 'caller_type', choices: ['business', 'customer', 'other'], description: 'Who phoned: a business interested in our work, an existing customer, or someone else.' },
@@ -707,14 +713,17 @@ export async function place(callId: number, row: any): Promise<void> {
 }
 
 /** A call to the admin's own phone, to hear the agent. Kept like any call, so it can be played back. */
-export async function testCall(phone: string): Promise<void> {
+export async function testCall(phone: string, companyId?: number): Promise<void> {
   const s = await getCallSettings();
   if (!isSetUp(s, !!(await voiceKey()))) throw new CallError('Press Set up the agent first.');
   const to = e164(phone, '');
   if (!to) throw new CallError('Write the number with its country code, like +447700900123.');
+  // "Call me as": the agent talks to your phone as if you were that company, with its real details
+  const company = companyId ? await loadCompany(companyId) : null;
+  if (companyId && !company) throw new CallError('Company not found.');
   const made = await outside.platform('POST', '/v2/create-phone-call', {
     from_number: s.fromNumber, to_number: to, override_agent_id: s.agentId, metadata: { test: '1' },
-    retell_llm_dynamic_variables: {
+    retell_llm_dynamic_variables: company ? variables(company, s) : {
       agent_name: s.agentName, company_name: 'your business', company_town: 'London', business_kind: 'dental practices', company_email: 'the email on your website',
       niche_pain: nicheFor('dental').pain, niche_help: nicheFor('dental').help, niche_ask: nicheFor('dental').ask,
       website_missing: 'no online booking, no live chat', first_fix: 'online booking, so people can book themselves at any hour instead of waiting for you to call back',

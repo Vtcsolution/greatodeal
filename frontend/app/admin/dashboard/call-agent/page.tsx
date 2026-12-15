@@ -83,6 +83,7 @@ export default function CallAgentPage() {
   const [key, setKey] = useState('');
   const [number, setNumber] = useState('');
   const [phone, setPhone] = useState('');
+  const [testAs, setTestAs] = useState('');
   const [countries, setCountries] = useState('');
   const [name, setName] = useState('');
   const [hours, setHours] = useState('');
@@ -281,9 +282,14 @@ export default function CallAgentPage() {
           </button>
         </Step>
         <Step n={3} done={false} title="Hear it on your own phone">
-          <div className="flex flex-wrap gap-3 mt-2">
+          <p className="text-[16px] text-[#e2ded2] mt-0.5">The agent calls your phone and talks to you as if you were the company you pick, with that company's real details (its kind of business, what its website is missing).</p>
+          <div className="flex flex-wrap gap-3 mt-3">
             <input value={phone} onChange={e => setPhone(e.target.value)} placeholder="+447700900123" className={`${input} max-w-[240px]`} />
-            <button onClick={() => run('test', async () => { await callAgentApi.test(phone.trim()); return 'Your phone will ring in a few seconds. The call shows on the Calls page afterwards.'; })} disabled={!!busy || !s.setUp || phone.trim().length < 8} className={`${plainButton} !h-10 !px-4`}>
+            <select value={testAs} onChange={e => setTestAs(e.target.value)} className={`${input} max-w-[360px]`}>
+              <option value="">Call me as: a sample dental practice</option>
+              {companies.map(c => <option key={c.companyId} value={c.companyId}>Call me as: {c.name} ({c.kind})</option>)}
+            </select>
+            <button onClick={() => run('test', async () => { await callAgentApi.test(phone.trim(), testAs || undefined); return 'Your phone will ring in a few seconds. The call shows on the Calls page afterwards.'; })} disabled={!!busy || !s.setUp || phone.trim().length < 8} className={`${plainButton} !h-10 !px-4`}>
               {spin('test')} Call me
             </button>
           </div>
