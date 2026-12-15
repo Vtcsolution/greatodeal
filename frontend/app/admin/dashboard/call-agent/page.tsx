@@ -45,6 +45,8 @@ interface Callable {
   country: string;
   phone: string;
   warm: boolean;
+  kind: string;
+  missing: string;
   blocked: string;
   cannotCall: boolean;
   localTime: string;
@@ -164,7 +166,7 @@ export default function CallAgentPage() {
       <div className="flex flex-wrap items-end justify-between gap-3 mb-5">
         <div>
           <h1 className="text-xl font-medium">AI call agent</h1>
-          <p className="text-sm text-[#b3ae9f]">{s.agentName} phones the companies you emailed, in their own daytime, tells them what Greatodeal does and asks if they want the details. It also answers when somebody calls your number.</p>
+          <p className="text-sm text-[#b3ae9f]">{s.agentName} phones the companies you emailed, in their own daytime, tells them what is missing on their own website, what Greatodeal would add for their kind of business, and asks if they want a free demo. It also answers when somebody calls your number.</p>
         </div>
         <Link href="/admin/dashboard/calls" className="inline-flex items-center gap-1.5 text-sm font-semibold text-[#8fd18c] hover:underline">
           See all calls <ArrowRight className="w-4 h-4" />
@@ -357,12 +359,13 @@ export default function CallAgentPage() {
         </div>
         {companies.length === 0 ? <p className="px-4 pb-4 text-[16px] text-[#b3ae9f]">No emailed company with a phone number yet. Companies show here after their first email is sent.</p> : (
           <table className="w-full text-[16px]">
-            <thead><tr className="text-left text-[13px] font-semibold tracking-wide text-[#8c8779] uppercase"><th className="px-4 py-2">Company</th><th className="px-4 py-2">Phone</th><th className="px-4 py-2">Best time (its own)</th><th className="px-4 py-2">Note</th><th /></tr></thead>
+            <thead><tr className="text-left text-[13px] font-semibold tracking-wide text-[#8c8779] uppercase"><th className="px-4 py-2">Company</th><th className="px-4 py-2">Phone</th><th className="px-4 py-2">Missing on its website</th><th className="px-4 py-2">Best time (its own)</th><th className="px-4 py-2">Note</th><th /></tr></thead>
             <tbody>
               {companies.map(c => (
                 <tr key={c.companyId} className="border-t border-[#3a372f]">
-                  <td className="px-4 py-2"><span className="font-semibold">{c.name}</span><span className="block text-sm text-[#b3ae9f]">{[c.town, c.country].filter(Boolean).join(', ')}</span></td>
+                  <td className="px-4 py-2"><span className="font-semibold">{c.name}</span><span className="block text-sm text-[#b3ae9f]">{[c.kind, c.town, c.country].filter(Boolean).join(' · ')}</span></td>
                   <td className="px-4 py-2 whitespace-nowrap">{c.phone}</td>
+                  <td className="px-4 py-2 text-[#e0b84a]">{c.missing}</td>
                   <td className="px-4 py-2 whitespace-nowrap">{c.localTime}</td>
                   <td className="px-4 py-2 text-[#b3ae9f]">{c.blocked || (c.warm ? 'Opened our email' : '')}</td>
                   <td className="px-4 py-2 text-right whitespace-nowrap">

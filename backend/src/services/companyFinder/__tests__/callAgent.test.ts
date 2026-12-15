@@ -6,7 +6,7 @@ import { Db, useDbForTests } from '../../../config/pg';
 import { ensureFinderSchema, forgetSchemaForTests } from '../../../db/finderSchema';
 import {
   askAboutStuck, callByHand, e164, getCallSettings, hook, inWindow, nextTime, outside, parseHours, placeDue, prompt, queueReady, retime, saveCallSettings,
-  saveVoiceKey, setup, signatureOk, takeBack, testCall,
+  saveVoiceKey, setup, signatureOk, takeBack, testCall, websiteGaps,
 } from '../callAgent';
 import { deleteCompanyRow } from '../pgStore';
 
@@ -114,7 +114,7 @@ test('AI call agent', async (t) => {
     assert.ok(made.general_prompt.includes('never say you are a human'));
     assert.ok(made.general_prompt.includes('NEVER end the call on the first'));
     assert.ok(made.general_prompt.includes('Never give a price'));
-    assert.ok(prompt().includes('WHEN THEY PUSH BACK'));
+    assert.ok(prompt().includes('WHEN THEY PUSH BACK') && prompt().includes('WHAT TO RECOMMEND') && prompt().includes('WHAT AI AUTOMATION IS'));
     const agent = sent.find((x) => x.path === '/create-agent')!.body;
     assert.ok(agent.webhook_url.endsWith('/api/calls/hook'));
     assert.equal(agent.voice_speed, 0.9);
@@ -123,6 +123,7 @@ test('AI call agent', async (t) => {
 
   await t.test('only warm companies join the line, each at its own best time; every country by default', async () => {
     const warm = await addCompany('Warm');
+    await db.query(`UPDATE companies SET signals = '{"liveChat": true, "booking": false, "whatsappButton": false, "contactForm": true, "platform": "WordPress"}'::jsonb WHERE id = $1`, [warm]);
     await addCompany('Cold', { opens: 0 });
     await addCompany('Nophone', { phone: '' });
     await addCompany('Stopped', { unsubscribed: true });
@@ -144,7 +145,16 @@ test('AI call agent', async (t) => {
     assert.equal(call.from_number, '+19386669504');
     assert.equal(call.override_agent_id, 'agent_new');
     assert.equal(call.retell_llm_dynamic_variables.company_name, 'Warm');
-    assert.equal(call.retell_llm_dynamic_variables.business_kind, 'dental practices');
+    const vars = call.retell_llm_dynamic_variables;
+    assert.equal(vars.business_kind, 'dental practices');
+    // what its own website lacks, most important for a dental practice first, and what we would add
+    assert.equal(vars.website_missing, 'no online booking, no WhatsApp button');
+    assert.ok(vars.first_fix.startsWith('online booking'));
+    assert.ok(vars.other_fixes.startsWith('a WhatsApp button'));
+    assert.ok(vars.niche_help.includes('books check-ups'));
+    const parisVars = sent.filter((x) => x.path === '/v2/create-phone-call').find((x) => x.body.to_number === '+33142685300')!.body.retell_llm_dynamic_variables;
+    assert.ok(parisVars.website_missing.includes('do not mention'), 'a website that was not read is never talked about');
+    assert.deepEqual(websiteGaps({ liveChat: false, booking: false, whatsappButton: true, contactForm: true }, 'law').map((g) => g.missing), ['no live chat', 'no online booking']);
     assert.equal((await one('SELECT status FROM company_calls WHERE company_id = $1', [warm])).status, 'calling');
 
     // only chosen countries; cold companies too when "warm only" is off
@@ -165,6 +175,7 @@ test('AI call agent', async (t) => {
 
   await t.test('a yes: the report is kept, the promised email goes once, the team is told, never called again', async () => {
     const id = await addCompany('Bright', { opens: 0 }); // by hand: cold companies too
+    await db.query(`UPDATE companies SET signals = '{"liveChat": false, "booking": true, "whatsappButton": true, "contactForm": true, "platform": ""}'::jsonb WHERE id = $1`, [id]);
     const made = await callByHand(id, 'now', TUESDAY);
     assert.equal(made.error, '');
     const call = await one('SELECT * FROM company_calls WHERE id = $1', [made.callId]);
@@ -189,6 +200,8 @@ test('AI call agent', async (t) => {
     assert.equal(mails[0].to, 'emma@bright.example');
     assert.equal(mails[0].subject, 'Bright: the details, as promised on the phone');
     assert.ok(mails[0].text.includes('Hi Emma,') && mails[0].text.includes('Unsubscribe'));
+    assert.ok(mails[0].text.includes('What I noticed on your website') && mails[0].text.includes('- a chat on the website'));
+    assert.ok(!mails[0].text.includes('{noticed}'));
     assert.deepEqual(told, ['AI call: Bright wants the details']);
     assert.equal((await one('SELECT result FROM companies WHERE id = $1', [id])).result, 'replied');
     assert.equal((await callByHand(id, 'now', TUESDAY)).error, 'Already interested');

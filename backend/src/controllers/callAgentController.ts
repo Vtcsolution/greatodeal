@@ -3,10 +3,11 @@ import { db, iso, pgConfigured } from '../config/pg';
 import { ensureFinderSchema } from '../db/finderSchema';
 import {
   askAboutStuck, blocked, callable, callByHand, CallError, cleanNumber, countryList, daysOf, e164, getCallSettings, hook, HOOK_URL, hoursOf, hoursText, isSetUp,
-  isWarm, nextTime, OUTCOMES, parseHours, queueReady, retime, saveCallSettings, saveVoiceKey, setup, signatureOk, takeBack, testCall, voiceKey,
+  isWarm, missingWords, nextTime, OUTCOMES, parseHours, queueReady, retime, saveCallSettings, saveVoiceKey, setup, signatureOk, takeBack, testCall, voiceKey,
 } from '../services/companyFinder/callAgent';
 import { timeZoneFor } from '../services/companyFinder/country';
 import { fromRow, isId } from '../services/companyFinder/pgStore';
+import { typeWords } from '../services/companyFinder/pitch';
 
 /** Admin, AI call agent: the "Call agent" and "Calls" pages, and the voice platform's messages about calls. */
 
@@ -200,6 +201,7 @@ export const listCallable = async (req: Request, res: Response): Promise<void> =
         const byHand = blocked(r, history.get(r.id) || [], s, true, now);
         return {
           companyId: String(r.id), name: r.name, town: r.town, country: r.country, phone: e164(r.phone, r.country_code) || r.phone, warm: isWarm(r),
+          kind: typeWords(r.business_type), missing: r.signals ? missingWords(r.signals, r.business_type) || 'Nothing missing' : 'Website not read',
           blocked: byHand || (s.warmOnly && !isWarm(r) ? 'Has not opened our email yet' : ''), cannotCall: !!byHand, bestTime: iso(best), localTime: localClock(best, zone),
         };
       }),

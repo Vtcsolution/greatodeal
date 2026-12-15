@@ -4,7 +4,7 @@ import { sendPlainEmail } from '../../utils/emailService';
 import { notify } from '../../utils/notify';
 import { timeZoneFor } from './country';
 import { cleanEmail } from './emailPicker';
-import { buildEmail, missingText, typeWords } from './pitch';
+import { buildEmail, typeWords } from './pitch';
 import { fromRow, getSettingsRow } from './pgStore';
 import { decryptSecret, encryptSecret } from './secrets';
 
@@ -140,6 +140,76 @@ export function signatureOk(body: Buffer | string, header: string | undefined, k
   return want.length === digest.length && crypto.timingSafeEqual(Buffer.from(want), Buffer.from(digest));
 }
 
+/* ---------- what this company's website lacks, and what its kind of business needs ---------- */
+
+interface Niche {
+  /** What goes wrong for this kind of business today. */
+  pain: string;
+  /** What the assistant does for it, in everyday words. */
+  help: string;
+  /** A question about their own day that gets them talking. */
+  ask: string;
+}
+
+const NICHES: Record<string, Niche> = {
+  clinic: { pain: 'patients call to book or ask something while the front desk is busy or closed, and some go to another clinic',
+    help: 'it answers patient calls and messages, books and moves appointments, and sends reminders so fewer patients miss them',
+    ask: 'When a patient calls and the front desk is busy, what happens to that call?' },
+  dental: { pain: 'new patients call for an appointment while the desk is busy or after hours, and book with the practice that answers first',
+    help: 'it answers new patient calls and messages, books check-ups and treatments, and sends reminders so fewer chairs stay empty',
+    ask: 'How many calls for an appointment do you think you miss in a busy week?' },
+  salon: { pain: 'clients message or call to book while the stylists have their hands full, and no-shows leave empty slots',
+    help: 'it takes bookings by phone, website chat and WhatsApp while you work, and sends reminders so fewer clients forget',
+    ask: 'Who answers the phone when everyone is with a client?' },
+  real_estate: { pain: 'buyers and tenants ask about a property in the evening and at weekends, and go with the agent who answers first',
+    help: 'it answers property enquiries at once, asks what they are looking for and their budget, and books the viewing',
+    ask: 'When someone asks about a property at nine in the evening, who answers them?' },
+  car: { pain: 'people ask about a car or a service slot and do not wait long for an answer before they try another garage',
+    help: 'it answers enquiries about cars and repairs, books test drives and service slots, and follows up with people who asked for a price',
+    ask: 'What happens to the people who ask for a price and then go quiet?' },
+  law: { pain: 'a person with a legal problem calls two or three firms and stays with the one that answers first',
+    help: 'it answers new enquiries at once, asks what the matter is about, and books the first consultation with the right lawyer',
+    ask: 'When a new client calls and everyone is in a meeting or in court, who takes that call?' },
+  gym: { pain: 'people ask about prices and trial sessions in the evening, when nobody is at the desk to answer',
+    help: 'it answers questions about membership and classes, books trial sessions, and follows up with people who did not join yet',
+    ask: 'How many people ask about joining and never hear back quickly?' },
+  restaurant: { pain: 'the phone rings for a table during service, when nobody has a free hand to pick it up',
+    help: 'it takes table bookings and answers questions about the menu and opening hours, also during a busy service',
+    ask: 'On a busy evening, who picks up the phone when someone wants a table?' },
+  hotel: { pain: 'guests ask about rooms and prices at all hours, and book elsewhere when the answer comes late',
+    help: 'it answers guest questions day and night, takes booking requests, and passes special requests to the team',
+    ask: 'Who answers a guest who asks about a room at midnight?' },
+  home_services: { pain: 'customers call for a job while you are on another job, and they call the next name on the list',
+    help: 'it answers every call while you are on a job, takes the details of the work and the address, and books the visit',
+    ask: 'When you are on a job and the phone rings, what happens to that customer?' },
+};
+const DEFAULT_NICHE: Niche = {
+  pain: 'customers call or message when everyone is busy or the business is closed, and go with whoever answers first',
+  help: 'it answers calls and messages at once, takes bookings and messages, and follows up with every enquiry',
+  ask: 'What happens now when someone calls and nobody can pick up?',
+};
+
+export const nicheFor = (businessType: string): Niche => NICHES[businessType] || DEFAULT_NICHE;
+
+// Each thing a website can lack: how to say it, and what we would add and why.
+const GAPS: Array<{ key: 'booking' | 'liveChat' | 'whatsappButton' | 'contactForm'; missing: string; add: string }> = [
+  { key: 'booking', missing: 'no online booking', add: 'online booking, so people can book themselves at any hour instead of waiting for you to call back' },
+  { key: 'liveChat', missing: 'no live chat', add: 'a chat on the website that answers visitors in seconds, so they do not leave with their question' },
+  { key: 'whatsappButton', missing: 'no WhatsApp button', add: 'a WhatsApp button that is answered automatically, because many customers prefer to message' },
+  { key: 'contactForm', missing: 'no contact form', add: 'a simple contact form whose enquiries are answered and followed up automatically' },
+];
+const BOOKING_FIRST_TYPES = new Set(['clinic', 'dental', 'salon', 'gym', 'restaurant', 'hotel']);
+
+/** What the company's website does not have, most important for its kind of business first. Empty when the site was not read. */
+export function websiteGaps(signals: any, businessType: string): Array<{ missing: string; add: string }> {
+  if (!signals || typeof signals !== 'object') return [];
+  const order = BOOKING_FIRST_TYPES.has(businessType) ? ['booking', 'liveChat', 'whatsappButton', 'contactForm'] : ['liveChat', 'whatsappButton', 'booking', 'contactForm'];
+  return order.map((key) => GAPS.find((g) => g.key === key)!).filter((g) => signals[g.key] === false).map(({ missing, add }) => ({ missing, add }));
+}
+
+/** "no online booking, no live chat" for the admin pages ('' when nothing is known or nothing is missing). */
+export const missingWords = (signals: any, businessType: string) => websiteGaps(signals, businessType).map((g) => g.missing).join(', ');
+
 /* ---------- what the agent says ---------- */
 
 export const beginMessage = () => 'Hi, this is {{agent_name}} from Greatodeal. Is this {{company_name}}?';
@@ -149,7 +219,12 @@ export const prompt = () => `You are {{agent_name}} from the Greatodeal team, ph
 THE BUSINESS YOU ARE CALLING
 - Name: {{company_name}} in {{company_town}}
 - Kind of business: {{business_kind}}
-- What we noticed on their website: {{website_note}}
+- What usually goes wrong for this kind of business: {{niche_pain}}
+- What the assistant does for this kind of business: {{niche_help}}
+- A good question for this kind of business: "{{niche_ask}}"
+- What their own website does not have (we read it): {{website_missing}}
+- What we would add for them first, and why: {{first_fix}}
+- Other things we would add: {{other_fixes}}
 - Email we have for them: {{company_email}}
 - {{email_note}}
 
@@ -164,11 +239,19 @@ HOW YOU TALK (this matters most)
 
 WHERE THE CALL SHOULD GO (aim to get to the ask within a minute)
 1. Once you know it is the right business, say why you are calling in one plain sentence. Example: "I'm calling because we build assistants that answer your calls and messages when you're busy or closed, so you don't lose those customers. Have you got half a minute?"
-2. Make it about them. Example: "What happens now when someone calls or messages you after closing time?"
-3. Listen to the answer and respond to it like a person would. Tie it to what we do in ONE sentence.
-4. Ask for the yes. Example: "Can I send the details to {{company_email}}, and we make a short free demo for your business so you can hear it answer as you?"
-5. When they say yes: confirm the email (spell it back only if they give a new one), tell them the details come by email in the next few minutes and the demo made for their business follows from the team, ask what time suits them for a short call with a person, thank them, and end the call.
-You may skip or reorder these if the talk goes there by itself. The only goal is a yes to getting the details and the demo.
+2. Show you looked at THEIR business. Say the one thing their website does not have, as something you noticed, and check it with them. Example: "I had a look at your website and I couldn't see a way to book online. Is that right?" If the note above says the website was not read, skip this and ask the question for their kind of business instead.
+3. Make it about them. Ask the question for their kind of business, in your own words. Listen to the answer and respond to it like a person would.
+4. Tell them what you would add, in ONE sentence, using "What we would add for them first". Example: "For a practice like yours I'd start with online booking, so people can book at any hour instead of waiting for a call back."
+5. Ask for the demo. Example: "We can make a short free demo for {{company_name}}, so you see it working as your own business. Can I send it to {{company_email}}?"
+6. When they say yes: confirm the email (spell it back only if they give a new one), tell them the details come by email in the next few minutes and the demo made for their business follows from the team, ask what time suits them for a short call with a person, thank them, and end the call.
+You may skip or reorder these if the talk goes there by itself. The only goal is a yes to the free demo.
+
+WHAT TO RECOMMEND (only from the notes about this business; never invent a problem)
+- Say only what is in "What their own website does not have". Never say their website is bad. Say what you could not see, and ask if that is right.
+- If they say "we do have that": believe them at once. "Ah, good, I must have missed it." Then move to the next thing on the list, or to the question for their kind of business.
+- One recommendation at a time. Start with the first one. Mention another only if they ask "what else?" or the first one does not fit.
+- Always tie the recommendation to their customers, not to technology: a person who wants to book, ask or buy, and gets an answer at once.
+- If nothing is missing on their website: do not talk about the website. Talk about calls and messages that come when they are busy or closed.
 
 If they are not the owner or the person who decides: say in one sentence why you called, ask for the best email and the best time to reach that person, thank them, end the call.
 
@@ -196,14 +279,23 @@ A good salesperson does not argue and does not say goodbye. They get curious. Do
 Never repeat the same line twice. Never sound hurt or defensive. Stay curious and friendly the whole time.
 
 EVERYTHING YOU KNOW ABOUT GREATODEAL (say only what is here; never invent)
-- Greatodeal builds AI assistants for local businesses like {{business_kind}}.
-- The assistant answers phone calls, website chat and WhatsApp in seconds, day and night.
-- It takes bookings and sends reminders.
-- It follows up with every new enquiry, so none is forgotten.
-- It hands urgent or difficult cases to a person on the team, with the details.
-- Setup takes a few days. Their website stays as it is.
+- Greatodeal is an AI automation company. It builds AI assistants and automation for businesses like {{business_kind}}.
 - The demo is free and made for their own business, so they can see it answer as them.
+- Setup takes a few days. Their website stays as it is.
 - Greatodeal is at greatodeal.com. The founder is Zia.
+
+WHAT AI AUTOMATION IS, IN PLAIN WORDS (use these when they ask "what is it?" or "how does it work?")
+- AI automation means the repeat work is done by software that understands language, so the team does not have to do it by hand.
+- The phone assistant: it picks up the call, talks like a person, answers the usual questions about the business, books the appointment in their calendar, and writes down who called and what they wanted. Urgent or difficult calls are passed to a person on the team with the details.
+- The website chat: a small chat on their website that answers visitors in seconds from the business's own information (services, opening hours, the questions people always ask), and takes their name and number.
+- WhatsApp: the same assistant answers WhatsApp messages, so customers who prefer to message get an answer at once.
+- Bookings and reminders: it books, moves and cancels appointments, and sends a reminder before the appointment, so fewer people forget.
+- Follow-up: every new enquiry gets an answer and a follow-up, so none is forgotten.
+- Where it learns from: the team gives it the business's own information. It says only what the business told it. When it does not know, it takes a message for the team.
+- What the owner sees: every call and chat is written down with a short summary, so they can see who asked what.
+- It works day and night, weekends too, and can talk to many people at the same time.
+- What it does not do: it does not replace the team. It takes the repeat questions and the calls nobody can pick up.
+- How we start: the team makes a free demo for their business first. If they like it, setup takes a few days.
 
 ANSWERS TO WHAT BUSINESSES ASK (one or two short sentences, then go back to the ask)
 - "How much is it?" → "The demo is free. The price depends on what you want it to do; the team sends the options by email with the details. Shall I send them?"
@@ -555,13 +647,20 @@ export async function takeBack(): Promise<number> {
 function variables(row: any, s: CallSettings): Record<string, string> {
   const domain = String(row.domain_key || '').split('/')[0];
   const name = row.name_provisional || !row.name ? domain || 'the business' : row.name;
+  const niche = nicheFor(row.business_type);
+  const gaps = websiteGaps(row.signals, row.business_type);
   return {
     agent_name: s.agentName,
     company_name: String(name).slice(0, 80),
     company_town: String(row.town || row.country || 'not known').slice(0, 80),
     business_kind: typeWords(row.business_type),
     company_email: String(row.email || 'the best email for you').slice(0, 120),
-    website_note: row.signals ? `it does not have ${missingText(row.signals, row.business_type)} yet` : 'nothing special; do not mention their website',
+    niche_pain: niche.pain,
+    niche_help: niche.help,
+    niche_ask: niche.ask,
+    website_missing: !row.signals ? 'the website was not read; do not mention their website' : gaps.length ? gaps.map((g) => g.missing).join(', ') : 'nothing is missing; do not talk about their website',
+    first_fix: gaps[0] ? gaps[0].add : 'an assistant that answers the calls and messages that come when they are busy or closed',
+    other_fixes: gaps.slice(1).map((g) => g.add).join('; ') || 'none',
     email_note: row.emailed_at ? 'We emailed them about this a few days ago; they may have seen it.' : 'We have not emailed them yet.',
   };
 }
@@ -603,7 +702,9 @@ export async function testCall(phone: string): Promise<void> {
     from_number: s.fromNumber, to_number: to, override_agent_id: s.agentId, metadata: { test: '1' },
     retell_llm_dynamic_variables: {
       agent_name: s.agentName, company_name: 'your business', company_town: 'London', business_kind: 'dental practices', company_email: 'the email on your website',
-      website_note: 'it does not have online booking yet', email_note: 'We emailed them about this a few days ago; they may have seen it.',
+      niche_pain: nicheFor('dental').pain, niche_help: nicheFor('dental').help, niche_ask: nicheFor('dental').ask,
+      website_missing: 'no online booking, no live chat', first_fix: 'online booking, so people can book themselves at any hour instead of waiting for you to call back',
+      other_fixes: 'a chat on the website that answers visitors in seconds, so they do not leave with their question', email_note: 'We emailed them about this a few days ago; they may have seen it.',
     },
   });
   await db().query(`INSERT INTO company_calls (company_id, status, mode, provider_call_id, from_number, to_number, started_at) VALUES (NULL, 'calling', 'test', $1, $2, $3, now())`,
@@ -678,7 +779,7 @@ export const INFO_BODY = [
   '- it takes bookings and sends reminders',
   '- it follows up with every new enquiry, so none is forgotten',
   '',
-  'Setup takes a few days and your website stays as it is.',
+  '{noticed}Setup takes a few days and your website stays as it is.',
   '',
   'Next step: we make a short free demo for {company}, so you can see it answer as your own business. Reply to this email with a day and time that suits you, and we will show it to you.',
   '',
@@ -706,7 +807,9 @@ export async function sendInfo(callId: number, row: any, call: { contactEmail: s
   }
   const s = await getCallSettings();
   const who = (call.contactName || '').trim().split(/\s+/)[0] || 'there';
-  const fill = (text: string) => text.replace(/\{who\}/g, who).replace(/\{agent\}/g, s.agentName);
+  const gaps = websiteGaps(row.signals, row.business_type);
+  const noticed = gaps.length ? `What I noticed on your website, and what we would add:\n${gaps.map((g) => `- ${g.add}`).join('\n')}\n\n` : '';
+  const fill = (text: string) => text.replace(/\{who\}/g, who).replace(/\{agent\}/g, s.agentName).replace(/\{noticed\}/g, noticed);
   const email = buildEmail(
     { name: row.name, nameProvisional: !!row.name_provisional, town: row.town || '', businessType: row.business_type || '', domainKey: row.domain_key || '', email: to,
       unsubToken: row.unsub_token || '', signals: row.signals || null },
