@@ -23,6 +23,7 @@ const sourceDeps: SourceDeps = { fetchImpl: (url, init) => fetch(url, init), osm
 export async function loadKeys(): Promise<Partial<Record<SourceName, string>>> {
   const keys: Partial<Record<SourceName, string>> = {};
   for (const row of await getStoredKeys()) {
+    if (!SOURCES.some((s) => s.id === row.source)) continue; // other keys kept in the same table (the voice key)
     try {
       keys[row.source as SourceName] = decryptSecret(row.secret);
     } catch {

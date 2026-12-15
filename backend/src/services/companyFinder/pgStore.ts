@@ -351,7 +351,8 @@ export async function getCompanyState(id: string): Promise<{ stage: string; unsu
 export async function deleteCompanyRow(id: string): Promise<boolean> {
   const { rowCount } = await db().query(
     `DELETE FROM companies c WHERE c.id = $1 AND c.stage = 'to_send' AND NOT c.unsubscribed AND c.send_state IN ('none', 'failed')
-       AND NOT EXISTS (SELECT 1 FROM company_emails e WHERE e.company_id = c.id)`,
+       AND NOT EXISTS (SELECT 1 FROM company_emails e WHERE e.company_id = c.id)
+       AND NOT EXISTS (SELECT 1 FROM company_calls k WHERE k.company_id = c.id)`,
     [Number(id)]
   );
   return rowCount === 1;

@@ -1,0 +1,90 @@
+'use client';
+
+import { useState } from 'react';
+import { plainButton, when } from '../find-companies/shared';
+
+export interface CallRow {
+  id: string;
+  companyId: string;
+  name: string;
+  town: string;
+  country: string;
+  website: string;
+  phone: string;
+  status: 'queued' | 'calling' | 'done' | 'failed' | 'cancelled';
+  mode: 'auto' | 'hand' | 'test' | 'inbound';
+  callAfter: string | null;
+  localTime: string;
+  startedAt: string | null;
+  seconds: number;
+  outcome: string;
+  summary: string;
+  nextStep: string;
+  contactName: string;
+  contactEmail: string;
+  callbackTime: string;
+  transcript: string;
+  recordingUrl: string;
+  error: string;
+  infoNote: string;
+  tries: number;
+}
+
+export const OUTCOME_LABELS: Record<string, { label: string; color: string }> = {
+  interested: { label: 'Wants the details', color: '#8fd18c' },
+  callback: { label: 'Call back', color: '#e0b84a' },
+  not_interested: { label: 'Said no', color: '#e0705f' },
+  do_not_call: { label: 'Do not call again', color: '#e0705f' },
+  voicemail: { label: 'Voicemail', color: '#b3ae9f' },
+  no_answer: { label: 'No answer', color: '#b3ae9f' },
+  wrong_number: { label: 'Wrong number', color: '#b3ae9f' },
+  gatekeeper: { label: 'Owner not there', color: '#e0b84a' },
+  inbound: { label: 'Call to us', color: '#8fd18c' },
+  unknown: { label: 'Talked, no clear end', color: '#b3ae9f' },
+  failed: { label: 'Did not start', color: '#e0705f' },
+};
+
+export const length = (seconds: number) => (seconds >= 60 ? `${Math.floor(seconds / 60)} min ${seconds % 60} s` : `${seconds} s`);
+
+/** One finished call: how it went, what was said, the recording and the words. */
+export default function CallCard({ call }: { call: CallRow }) {
+  const [open, setOpen] = useState(true);
+  const o = OUTCOME_LABELS[call.status === 'failed' ? 'failed' : call.outcome || 'unknown'] || OUTCOME_LABELS.unknown;
+  const fact = (label: string, value: string, wide = false) =>
+    value ? <div className={wide ? 'sm:col-span-2' : ''}><span className="text-[#b3ae9f]">{label}: </span><span className="text-[#f6f4ee]">{value}</span></div> : null;
+
+  return (
+    <li className="bg-[#201f1a]/60 rounded-[20px] border border-[#3a372f] p-4">
+      <div className="flex flex-wrap items-start justify-between gap-2">
+        <div className="min-w-0">
+          <p className="text-[18px] font-semibold text-[#f6f4ee]">{call.name}</p>
+          <p className="text-sm text-[#b3ae9f]">
+            {[[call.town, call.country].filter(Boolean).join(', '), call.phone, when(call.startedAt), call.seconds > 0 ? length(call.seconds) : '', call.tries > 1 ? `call ${call.tries}` : '']
+              .filter(Boolean).join(' · ')}
+          </p>
+        </div>
+        <span className="inline-flex items-center h-7 px-3 rounded-full border text-sm font-medium whitespace-nowrap" style={{ color: call.status === 'calling' ? '#e0b84a' : o.color, borderColor: '#4d4a40' }}>
+          {call.status === 'calling' ? 'On the call now' : o.label}
+        </span>
+      </div>
+      {call.error && <p className="mt-2 text-[16px] text-[#e0705f]">{call.error}</p>}
+      {call.summary && <p className="mt-2 text-[16px] text-[#f6f4ee]">{call.summary}</p>}
+      <div className="mt-2 grid gap-x-4 gap-y-1 text-[16px] sm:grid-cols-2">
+        {fact('Spoke to', call.contactName)}
+        {fact('Email', call.contactEmail)}
+        {fact('Call back', call.callbackTime)}
+        {fact('Next', call.nextStep, true)}
+      </div>
+      {call.infoNote && <p className={`mt-2 text-[16px] font-medium ${call.infoNote.startsWith('Sent') ? 'text-[#8fd18c]' : 'text-[#e0705f]'}`}>Email after the call: {call.infoNote}</p>}
+      {(call.transcript || call.recordingUrl) && (
+        <div className="mt-3">
+          {call.recordingUrl && <audio controls preload="none" src={call.recordingUrl} className="mb-3 w-full" />}
+          {call.transcript && <button onClick={() => setOpen(!open)} className={plainButton}>{open ? 'Hide the words' : 'Show the words'}</button>}
+          {open && call.transcript && (
+            <pre className="mt-2 max-h-80 overflow-y-auto whitespace-pre-wrap rounded-xl border border-[#3a372f] bg-[#141410] p-3 font-sans text-[15px] leading-relaxed text-[#e2ded2]">{call.transcript}</pre>
+          )}
+        </div>
+      )}
+    </li>
+  );
+}

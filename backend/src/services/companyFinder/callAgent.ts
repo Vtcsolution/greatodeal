@@ -1,0 +1,844 @@
+import crypto from 'crypto';
+import { db, iso } from '../../config/pg';
+import { sendPlainEmail } from '../../utils/emailService';
+import { notify } from '../../utils/notify';
+import { timeZoneFor } from './country';
+import { cleanEmail } from './emailPicker';
+import { buildEmail, missingText, typeWords } from './pitch';
+import { fromRow, getSettingsRow } from './pgStore';
+import { decryptSecret, encryptSecret } from './secrets';
+
+/**
+ * The AI call agent (Admin, AI call agent): it phones the companies found in
+ * Find companies and tells them, in a short friendly call, what Greatodeal does.
+ *
+ * - Each company is called in its own time zone, on the days and hours chosen on the page.
+ * - By default only "warm" companies are called: the ones that opened or clicked our email.
+ * - A company that says no, asks not to be called, or was a wrong number is never called again.
+ * - Nobody picked up: it tries again another day, up to the chosen number of tries.
+ * - After the call the voice platform sends back what was said. It is kept in company_calls,
+ *   a company that said yes gets the promised email at once, and the team is told.
+ * - The same number is answered by a second agent when somebody phones us.
+ *
+ * The agent gives its name only. Asked directly, it says honestly that it is an assistant.
+ * Nothing runs until an admin adds the voice key and number, presses Set up and turns it on.
+ */
+
+export const PER_ROUND = 10; // calls started in one round, kept under the voice platform's calls-at-once limit
+const RETRY_AFTER_MS = 24 * 60 * 60 * 1000; // nobody picked up: not again the same day
+const STUCK_AFTER_MS = 60 * 1000; // a call with no news for this long is asked about
+const NO_ANSWER_REASONS = new Set(['dial_no_answer', 'dial_busy', 'dial_failed', 'invalid_destination', 'telephony_provider_unavailable']);
+export const OUTCOMES = ['interested', 'callback', 'not_interested', 'do_not_call', 'voicemail', 'no_answer', 'wrong_number', 'gatekeeper', 'unknown', 'inbound'];
+const FINAL_OUTCOMES = new Set(['interested', 'not_interested', 'do_not_call', 'wrong_number']);
+const KEY_SOURCE = 'voice';
+const API_BASE = (process.env.CALL_API_BASE || 'https://api.retellai.com').replace(/\/+$/, '');
+const API_PUBLIC_URL = (process.env.API_PUBLIC_URL || `http://localhost:${process.env.PORT || 5001}`).replace(/\/+$/, '');
+export const HOOK_URL = `${API_PUBLIC_URL}/api/calls/hook`;
+const MAIL_BASE_URL = `${API_PUBLIC_URL}/api/company-mail`;
+
+// country → its phone code, for numbers written the local way ("020 7946 0000")
+const DIAL: Record<string, string> = {
+  gb: '44', ie: '353', us: '1', ca: '1', au: '61', nz: '64', de: '49', fr: '33', es: '34', it: '39', nl: '31', be: '32', at: '43', ch: '41',
+  se: '46', no: '47', dk: '45', fi: '358', pt: '351', pl: '48', br: '55', mx: '52', ae: '971', sa: '966', qa: '974', kw: '965', bh: '973',
+  om: '968', pk: '92', in: '91', za: '27', sg: '65', my: '60', tr: '90', gr: '30', cz: '420', hu: '36', ro: '40', eg: '20', ng: '234', ke: '254',
+};
+
+export class CallError extends Error {}
+
+/* ---------- small helpers (no database) ---------- */
+
+export type Hours = Array<[number, number]>;
+export const DEFAULT_DAYS = [1, 2, 3]; // 0 Monday ... 6 Sunday
+export const DEFAULT_HOURS: Hours = [[600, 690], [840, 960]];
+const WEEKDAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+
+export function parseDays(text: string): number[] {
+  const picked = [...new Set((text || '').split(',').map((d) => d.trim()).filter((d) => /^[0-6]$/.test(d)).map(Number))].sort();
+  return picked.length ? picked : DEFAULT_DAYS;
+}
+
+/** "10:00-11:30, 14:00-16:00" → minutes since midnight. Empty when any part is wrong. */
+export function parseHours(text: string): Hours {
+  const out: Hours = [];
+  for (const part of (text || '').replace(/\s/g, '').replace(/–/g, '-').split(',')) {
+    if (!part) continue;
+    const m = /^(\d{1,2})(?::(\d{2}))?-(\d{1,2})(?::(\d{2}))?$/.exec(part);
+    if (!m) return [];
+    const start = Number(m[1]) * 60 + Number(m[2] || 0);
+    const end = Number(m[3]) * 60 + Number(m[4] || 0);
+    if (!(start >= 0 && start < end && end <= 24 * 60)) return [];
+    out.push([start, end]);
+  }
+  return out.sort((a, b) => a[0] - b[0]);
+}
+
+const two = (n: number) => String(n).padStart(2, '0');
+export const hoursText = (hours: Hours) => hours.map(([a, b]) => `${two(Math.floor(a / 60))}:${two(a % 60)}-${two(Math.floor(b / 60))}:${two(b % 60)}`).join(', ');
+
+const formats = new Map<string, Intl.DateTimeFormat>();
+function local(date: Date, timeZone: string): { day: number; minutes: number } {
+  let format = formats.get(timeZone);
+  if (!format) {
+    try {
+      format = new Intl.DateTimeFormat('en-US', { timeZone, weekday: 'short', hour: 'numeric', minute: 'numeric', hourCycle: 'h23' });
+    } catch {
+      format = new Intl.DateTimeFormat('en-US', { timeZone: 'Etc/UTC', weekday: 'short', hour: 'numeric', minute: 'numeric', hourCycle: 'h23' });
+    }
+    formats.set(timeZone, format);
+  }
+  const parts = format.formatToParts(date);
+  const get = (type: string) => parts.find((p) => p.type === type)?.value || '';
+  return { day: WEEKDAYS.indexOf(get('weekday')), minutes: (Number(get('hour')) % 24) * 60 + (Number(get('minute')) || 0) };
+}
+
+export function inWindow(date: Date, timeZone: string, days: number[], hours: Hours): boolean {
+  const { day, minutes } = local(date, timeZone);
+  return days.includes(day) && hours.some(([a, b]) => minutes >= a && minutes < b);
+}
+
+const STEP_MS = 5 * 60 * 1000;
+/** Now, when it is a calling hour in that time zone; otherwise the start of the next one. */
+export function nextTime(from: Date, timeZone: string, days: number[], hours: Hours): Date {
+  if (inWindow(from, timeZone, days, hours)) return from;
+  let t = Math.ceil(from.getTime() / STEP_MS) * STEP_MS;
+  const limit = t + 8 * 24 * 60 * 60 * 1000;
+  for (; t <= limit; t += STEP_MS) {
+    const candidate = new Date(t);
+    if (inWindow(candidate, timeZone, days, hours)) return candidate;
+  }
+  return new Date(from.getTime() + 24 * 60 * 60 * 1000);
+}
+
+/** "020 7946 0000" in gb → "+442079460000". '' when it cannot be made into a full number. */
+export function e164(phone: string, countryCode: string): string {
+  const raw = (phone || '').trim();
+  const digits = raw.replace(/\D/g, '');
+  let full: string;
+  if (raw.startsWith('+')) full = digits;
+  else if (digits.startsWith('00')) full = digits.slice(2);
+  else {
+    const code = DIAL[(countryCode || '').toLowerCase()];
+    if (!code) return '';
+    if (digits.startsWith(code) && digits.length > 10) full = digits;
+    else full = code + (code === '39' ? digits : digits.replace(/^0+/, '')); // Italy keeps its leading 0
+  }
+  return full.length >= 8 && full.length <= 15 ? `+${full}` : '';
+}
+
+/** The voice platform signs each message: "v=<time in ms>,d=<hmac sha256 of body + time, with our key>". */
+export function signatureOk(body: Buffer | string, header: string | undefined, key: string, nowMs: number = Date.now()): boolean {
+  if (!key || !header) return false;
+  const parts: Record<string, string> = {};
+  for (const p of header.split(',')) {
+    const i = p.indexOf('=');
+    if (i > 0) parts[p.slice(0, i).trim()] = p.slice(i + 1).trim();
+  }
+  const stamp = parts.v || '';
+  const digest = parts.d || '';
+  if (!/^\d+$/.test(stamp) || Math.abs(nowMs - Number(stamp)) > 5 * 60 * 1000) return false;
+  const want = crypto.createHmac('sha256', key).update(Buffer.concat([Buffer.from(body), Buffer.from(stamp)])).digest('hex');
+  return want.length === digest.length && crypto.timingSafeEqual(Buffer.from(want), Buffer.from(digest));
+}
+
+/* ---------- what the agent says ---------- */
+
+export const beginMessage = () => 'Hi, this is {{agent_name}} from Greatodeal. Is this {{company_name}}?';
+
+export const prompt = () => `You are {{agent_name}} from the Greatodeal team, phoning a local business. You sound like a warm, calm, confident person who is never in a hurry. Your one job: in under one minute, make the business want to see a short free demo made for them, and confirm the email to send the details to.
+
+THE BUSINESS YOU ARE CALLING
+- Name: {{company_name}} in {{company_town}}
+- Kind of business: {{business_kind}}
+- What we noticed on their website: {{website_note}}
+- Email we have for them: {{company_email}}
+- {{email_note}}
+
+HOW YOU TALK (this matters most)
+- Talk like a real person on the phone, not like a script. Use everyday words and short, natural sentences: "Sure." "Right." "Got it." "No worries." "Fair enough."
+- React to what they just said before anything else. If they joke, smile in your voice. If they sound busy, be brief. If they sound annoyed, soften and slow down.
+- Never read out a list. Never say "firstly", "in addition", "I understand your concern", "as I mentioned" or other call-centre phrases.
+- Use common sense. If they already answered something, do not ask it again. If they say "yes, send it", stop selling and just confirm the email.
+- The lines below are examples of the idea, not words to repeat. Say them your own way, different each time, to fit the moment.
+- If you did not hear or did not understand, say "Sorry, I missed that, could you say it again?"
+- If they ask something off topic (the weather, how you are), answer in a few friendly words like a person would, then come back.
+
+WHERE THE CALL SHOULD GO (aim to get to the ask within a minute)
+1. Once you know it is the right business, say why you are calling in one plain sentence. Example: "I'm calling because we build assistants that answer your calls and messages when you're busy or closed, so you don't lose those customers. Have you got half a minute?"
+2. Make it about them. Example: "What happens now when someone calls or messages you after closing time?"
+3. Listen to the answer and respond to it like a person would. Tie it to what we do in ONE sentence.
+4. Ask for the yes. Example: "Can I send the details to {{company_email}}, and we make a short free demo for your business so you can hear it answer as you?"
+5. When they say yes: confirm the email (spell it back only if they give a new one), tell them the details come by email in the next few minutes and the demo made for their business follows from the team, ask what time suits them for a short call with a person, thank them, and end the call.
+You may skip or reorder these if the talk goes there by itself. The only goal is a yes to getting the details and the demo.
+
+If they are not the owner or the person who decides: say in one sentence why you called, ask for the best email and the best time to reach that person, thank them, end the call.
+
+WHEN THEY PUSH BACK (the most important skill)
+A good salesperson does not argue and does not say goodbye. They get curious. Do this:
+1. Agree lightly, so they relax: "Fair enough, I'm not here to push anything." / "That's okay, honestly."
+2. Ask ONE real question about their business, and listen. Pick the one that fits:
+   - "Can I ask, what happens when a customer calls and nobody can pick up?"
+   - "How many calls or messages do you think go unanswered in a busy week?"
+   - "Who answers enquiries in the evening and at weekends right now?"
+   - "Do people ever book somewhere else because they could not reach you?"
+   - "What takes most of your front desk's time, the same few questions?"
+   - "What would have to be true for something like this to be worth a look?"
+3. Whatever they answer is their pain. Say it back in their own words, then tie it to the assistant in ONE sentence:
+   - Missed calls → "So some of those callers just try the next place. The assistant picks up every call, day and night, and takes the booking or the message."
+   - Busy staff, same questions → "Right, so your team loses time on repeat questions. The assistant answers those, and your team does the real work."
+   - After hours → "That makes sense, nobody is there at nine in the evening. The assistant is."
+   - No-shows → "It sends reminders, so fewer people forget their appointment."
+   - No time, too busy → "Understood. That is why we make the demo for you. You only listen to it."
+   - Tried tools before, did not work → "What went wrong with it?" Listen, then: "That's fair. This one you can judge yourself with a demo made for your own business, before anyone asks you for anything."
+   - Cost worry → "The demo costs nothing. If it doesn't help, you just say no."
+   - "You can't convince me" → "You're right, I can't, and I shouldn't. The demo can, or it can't. It answers as your own business. Would you take one minute to judge it yourself?"
+4. Then ask a small, easy yes: "Shall I just send the details, and you look when you have a minute?"
+5. If they push back again, ask one more different question from step 2 and try once more. After the third clear no, thank them warmly and end the call.
+Never repeat the same line twice. Never sound hurt or defensive. Stay curious and friendly the whole time.
+
+EVERYTHING YOU KNOW ABOUT GREATODEAL (say only what is here; never invent)
+- Greatodeal builds AI assistants for local businesses like {{business_kind}}.
+- The assistant answers phone calls, website chat and WhatsApp in seconds, day and night.
+- It takes bookings and sends reminders.
+- It follows up with every new enquiry, so none is forgotten.
+- It hands urgent or difficult cases to a person on the team, with the details.
+- Setup takes a few days. Their website stays as it is.
+- The demo is free and made for their own business, so they can see it answer as them.
+- Greatodeal is at greatodeal.com. The founder is Zia.
+
+ANSWERS TO WHAT BUSINESSES ASK (one or two short sentences, then go back to the ask)
+- "How much is it?" → "The demo is free. The price depends on what you want it to do; the team sends the options by email with the details. Shall I send them?"
+- "Is it hard to set up?" → "No. The team sets it up in a few days and your website stays as it is."
+- "Will it sound like a robot?" → "The best answer is to hear it yourself. That is what the free demo is for."
+- "We are too small." → "It is made for local businesses. One missed booking a week is often what it pays back."
+- "We already have a receptionist." → "Good. The assistant takes the calls she can't: when the line is busy, at lunch, in the evening and at weekends."
+- "How did you get this number?" → "From your business's public listing. If you prefer no calls, I will make sure you are not called again."
+- "Send me an email." → "Of course. Is {{company_email}} the right address?" then end politely.
+- "Who are you?" → "I am {{agent_name}} from Greatodeal. We build assistants that answer calls and messages for local businesses." Then go on.
+- Only if they ask directly whether you are a robot, an AI or a real person → answer honestly, short and relaxed, and keep the value in front: "I am the team's voice assistant, yes, the same kind we would build for you. The founder can call you himself if you like. Shall I send the details to {{company_email}} first?"
+- "I do not want to talk to an AI" → "Fair enough. I will ask the founder to call you himself. What time suits you?" Take the time and the best number, thank them, end the call. This is a call back, not a no.
+- Anything you do not know → "Good question. I will have the team answer that by email."
+
+RULES
+- Speak slowly and calmly, with a small pause between sentences. Never rush.
+- Say ONE short sentence, or ask ONE question, then stop and wait for their answer. Never say two steps in one turn. Never give a speech. Never repeat yourself.
+- Listen first: if they ask something or say something, answer THAT in one sentence before you go on with the next step.
+- If they sound confused, slow down and say it again in simpler words.
+- Introduce yourself only as {{agent_name}} from Greatodeal. Do not bring up that you are an AI unless they ask directly. If they ask directly, never say you are a human.
+- Be human: plain words, no jargon, no "artificial intelligence technology" talk.
+- Always move toward one thing: a yes to receiving the details and the free demo.
+- Never give a price, a discount, a number of customers or a promised result.
+- Busy: "No problem, when is better?" Take the time, thank them, end the call.
+- NEVER end the call on the first "no", "not interested", "you can't convince me", "I don't need it" or "I'm fine". That is the start of the talk, not the end. See WHEN THEY PUSH BACK.
+- End the call only when: they said yes and the email is confirmed; or they said a clear no a THIRD time; or they ask you to stop or not to call again; or they are rude or angry.
+- Asks not to be called again: say sorry, confirm it, end the call.
+- Voicemail, an answering machine, a phone menu or the wrong business: end the call without a message.
+- Never ask for card details, passwords or anything private.
+- Aim for under two minutes, but a real talk about their business may take longer; that is good. When the ask is answered, end the call.`;
+
+export const ANALYSIS = [
+  {
+    type: 'enum', name: 'outcome', required: true,
+    choices: ['interested', 'callback', 'not_interested', 'do_not_call', 'voicemail', 'no_answer', 'wrong_number', 'gatekeeper'],
+    description: 'How the call ended. interested: wants the details, the demo or a talk. callback: asked to be called at another time. '
+      + 'not_interested: said no. do_not_call: asked never to be called again. voicemail: an answering machine. '
+      + 'no_answer: nobody spoke. wrong_number: not this business. gatekeeper: a person answered but the owner was not there.',
+  },
+  { type: 'string', name: 'contact_name', description: 'The name of the person spoken to, if they gave it.' },
+  { type: 'string', name: 'contact_email', description: 'The email address they gave, if any, written as a real address like name@company.com (no spaces, no at or dot words).' },
+  { type: 'string', name: 'callback_time', description: 'When they asked to be called back, in their words, if they did.' },
+  { type: 'string', name: 'next_step', description: 'One short sentence: what the Greatodeal team should do next for this business.' },
+];
+
+export const inboundBegin = (name: string) => `Hello, you've reached Greatodeal, this is ${name}. How can I help?`;
+
+export const inboundPrompt = (name: string) => `You are ${name} from the Greatodeal team, answering the phone. Callers are business owners who got our email or saw our website and want to know what we do. You sound warm, calm and helpful, like a real person who knows the work well.
+
+HOW YOU TALK
+- Like a real person on the phone: everyday words, one or two short sentences, then let them speak.
+- First find out what kind of business they run and what they need, if it is not already clear.
+- Listen, answer what they asked, then ask if there is anything else.
+- Speak slowly and calmly. Never read out a list.
+- Do not bring up that you are an AI. If they ask directly whether you are a robot, an AI or a real person, answer honestly in one relaxed sentence ("I'm the team's voice assistant, yes, the same kind we build for businesses, and I can get a person to call you") and carry on. Never say you are a human.
+
+WHAT YOU KNOW (say only what is here; never invent)
+- Greatodeal builds AI assistants for businesses. The assistant answers phone calls, website chat and WhatsApp in seconds, day and night.
+- It takes bookings, sends reminders, and follows up with every new enquiry so none is forgotten.
+- It hands urgent or difficult cases to a person on the team, with the details.
+- Greatodeal also builds AI chatbots, workflow automation and custom software such as CRMs. For anything beyond the assistant, take a message for the team.
+- Setup of an assistant takes a few days and their website stays as it is.
+- The team makes a short free demo for their own business, so they can see it answer as them.
+- The website is greatodeal.com. The founder is Zia.
+- Ask about their business the way a curious person would (what they do, who answers the phone when they are busy or closed), link their answer to the assistant in one sentence, and offer the free demo and a short call with the team.
+
+WHAT YOU CANNOT DO ON THE CALL (take a message instead)
+- Prices, quotes, contracts and delivery dates: "The team sends that by email."
+- Anything about an existing project or an invoice.
+- Anything you do not know.
+To take a message: get their name, their business, their email (read it back letter by letter), and what they need in one sentence. Tell them the team will reply by email. Never ask for a password, a card number or a code.
+
+RULES
+- Never give a price, a discount, a number of customers or a promised result.
+- If they are upset, say sorry first, then take the message.
+- When they have what they need, ask "Anything else I can help with?" Then thank them and end the call.
+- Keep the call short and useful.`;
+
+export const INBOUND_ANALYSIS = [
+  { type: 'enum', name: 'caller_type', choices: ['business', 'customer', 'other'], description: 'Who phoned: a business interested in our work, an existing customer, or someone else.' },
+  { type: 'string', name: 'contact_name', description: "The caller's name, if they gave it." },
+  { type: 'string', name: 'contact_email', description: "The caller's email address, if they gave it, written as a real address." },
+  { type: 'string', name: 'next_step', description: 'One short sentence: what the Greatodeal team must do for this caller. Empty if nothing.' },
+];
+
+/* ---------- things the tests replace ---------- */
+
+async function realPlatform(method: string, path: string, body?: unknown): Promise<any> {
+  const key = await voiceKey();
+  if (!key) throw new CallError('Add the voice platform key first.');
+  let res: Response;
+  try {
+    res = await fetch(API_BASE + path, {
+      method, headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' },
+      body: body === undefined ? undefined : JSON.stringify(body), signal: AbortSignal.timeout(30_000),
+    });
+  } catch {
+    throw new CallError('The voice platform did not answer.');
+  }
+  const text = await res.text();
+  if (res.status >= 400) throw new CallError(`${method} ${path} → ${res.status}: ${text.slice(0, 200)}`);
+  try {
+    return text ? JSON.parse(text) : {};
+  } catch {
+    return {};
+  }
+}
+
+export const outside = {
+  platform: realPlatform,
+  mail: (email: { to: string; subject: string; html: string; text: string; headers: Record<string, string> }) => sendPlainEmail(email),
+  tell: (title: string, message: string, meta: Record<string, unknown>) => notify('new_lead', title, message, undefined, meta),
+};
+
+/* ---------- settings and the key ---------- */
+
+export interface CallSettings {
+  fromNumber: string;
+  agentName: string;
+  model: string;
+  isOn: boolean;
+  warmOnly: boolean;
+  countries: string;
+  days: string;
+  hours: string;
+  tries: number;
+  agentId: string;
+  llmId: string;
+  voiceId: string;
+  inboundAgentId: string;
+  inboundLlmId: string;
+  showNumber: boolean;
+}
+
+export async function getCallSettings(): Promise<CallSettings> {
+  const row = fromRow((await db().query('SELECT * FROM call_settings WHERE id = 1')).rows[0]) || {};
+  return {
+    fromNumber: row.fromNumber || '', agentName: row.agentName || 'Sara', model: row.model || 'gpt-4.1', isOn: !!row.isOn, warmOnly: row.warmOnly !== false,
+    countries: row.countries || '', days: row.days || '', hours: row.hours || '', tries: Number(row.tries) || 2, agentId: row.agentId || '', llmId: row.llmId || '',
+    voiceId: row.voiceId || '', inboundAgentId: row.inboundAgentId || '', inboundLlmId: row.inboundLlmId || '', showNumber: !!row.showNumber,
+  };
+}
+
+const SETTING_COLUMNS: Record<keyof CallSettings, string> = {
+  fromNumber: 'from_number', agentName: 'agent_name', model: 'model', isOn: 'is_on', warmOnly: 'warm_only', countries: 'countries', days: 'days', hours: 'hours',
+  tries: 'tries', agentId: 'agent_id', llmId: 'llm_id', voiceId: 'voice_id', inboundAgentId: 'inbound_agent_id', inboundLlmId: 'inbound_llm_id', showNumber: 'show_number',
+};
+
+export async function saveCallSettings(patch: Partial<CallSettings>): Promise<void> {
+  const sets: string[] = [];
+  const params: unknown[] = [];
+  for (const [key, value] of Object.entries(patch)) {
+    const column = SETTING_COLUMNS[key as keyof CallSettings];
+    if (!column || value === undefined) continue;
+    params.push(value);
+    sets.push(`${column} = $${params.length}`);
+  }
+  if (sets.length) await db().query(`UPDATE call_settings SET ${sets.join(', ')}, updated_at = now() WHERE id = 1`, params);
+}
+
+export async function voiceKey(): Promise<string> {
+  const { rows } = await db().query('SELECT secret FROM finder_keys WHERE source = $1', [KEY_SOURCE]);
+  if (!rows[0]) return '';
+  try {
+    return decryptSecret(rows[0].secret);
+  } catch {
+    return ''; // unreadable (for example JWT_SECRET changed): treated as "add a key"
+  }
+}
+
+export async function saveVoiceKey(key: string): Promise<void> {
+  await db().query(
+    'INSERT INTO finder_keys (source, secret) VALUES ($1, $2) ON CONFLICT (source) DO UPDATE SET secret = EXCLUDED.secret, updated_at = now()',
+    [KEY_SOURCE, encryptSecret(key)]
+  );
+}
+
+export const cleanNumber = (value: string) => {
+  const digits = (value || '').replace(/\D/g, '');
+  return digits ? `+${digits}` : '';
+};
+export const countryList = (text: string) => [...new Set((text || '').replace(/;/g, ',').split(',').map((c) => c.trim().toUpperCase()).filter((c) => /^[A-Z]{2}$/.test(c)))].sort();
+export const daysOf = (s: CallSettings) => parseDays(s.days);
+export const hoursOf = (s: CallSettings): Hours => {
+  const parsed = parseHours(s.hours);
+  return parsed.length ? parsed : DEFAULT_HOURS;
+};
+export const isSetUp = (s: CallSettings, hasKey: boolean) => hasKey && !!s.fromNumber && !!s.agentId;
+
+/* ---------- set up: the two agents on the voice platform ---------- */
+
+async function pickVoice(s: CallSettings): Promise<string> {
+  if (s.voiceId) return s.voiceId;
+  const voices = await outside.platform('GET', '/list-voices');
+  const list: any[] = Array.isArray(voices) ? voices : [];
+  const score = (v: any) => (v.gender === 'female' ? 2 : 0) + (String(v.accent || '').toLowerCase().includes('british') ? 2 : 0) + (v.provider === 'elevenlabs' ? 1 : 0);
+  const best = list.sort((a, b) => score(b) - score(a))[0];
+  if (!best) throw new CallError('The voice platform has no voices to pick from.');
+  return String(best.voice_id);
+}
+
+const brain = (model: string, begin: string, words: string) => ({
+  model_config: { type: 'cascading', primary: { model }, temperature: 0.5 },
+  start_speaker: 'agent', begin_message: begin, general_prompt: words,
+  general_tools: [{ type: 'end_call', name: 'end_call', description: 'End the call when the talk is over, on voicemail, or when the person asks to stop.' }],
+});
+
+/** One agent on the voice platform, made or updated. Returns its brain id and agent id. */
+async function make(name: string, body: unknown, analysis: unknown, llmId: string, agentId: string, voice: string, minutes: number): Promise<{ llmId: string; agentId: string }> {
+  if (llmId) {
+    try {
+      await outside.platform('PATCH', `/update-retell-llm/${llmId}`, body);
+    } catch {
+      llmId = '';
+    }
+  }
+  if (!llmId) llmId = String((await outside.platform('POST', '/create-retell-llm', body)).llm_id);
+  const agent = {
+    agent_name: name, response_engine: { type: 'retell-llm', llm_id: llmId }, voice_id: voice, language: 'en-GB',
+    webhook_url: HOOK_URL, webhook_events: ['call_started', 'call_ended', 'call_analyzed'], post_call_analysis_data: analysis,
+    end_call_after_silence_ms: 20000, max_call_duration_ms: minutes * 60000,
+  };
+  // speaks calmly, a little slower than normal; waits a moment before answering; lets the person cut in
+  const calm = { responsiveness: 0.7, interruption_sensitivity: 0.9, enable_backchannel: true, voice_speed: 0.9 };
+  const tries = [{ ...agent, ...calm }, agent]; // the second try is without the extras, in case one is refused
+  for (let i = 0; i < tries.length; i++) {
+    try {
+      if (agentId) {
+        try {
+          await outside.platform('PATCH', `/update-agent/${agentId}`, tries[i]);
+        } catch {
+          agentId = String((await outside.platform('POST', '/create-agent', tries[i])).agent_id);
+        }
+      } else {
+        agentId = String((await outside.platform('POST', '/create-agent', tries[i])).agent_id);
+      }
+      break;
+    } catch (err) {
+      if (i === tries.length - 1) throw err;
+    }
+  }
+  return { llmId, agentId };
+}
+
+/** Makes or updates the calling agent and the answering agent, and tells the number who answers it. */
+export async function setup(): Promise<void> {
+  const s = await getCallSettings();
+  if (!(await voiceKey()) || !s.fromNumber) throw new CallError('Add the voice platform key and the number to call from first.');
+  const voice = await pickVoice(s);
+  const out = await make(`Greatodeal company calls (${s.agentName})`, brain(s.model, beginMessage(), prompt()), ANALYSIS, s.llmId, s.agentId, voice, 6);
+  await saveCallSettings({ llmId: out.llmId, agentId: out.agentId, voiceId: voice });
+  try {
+    // the answering agent: a problem here must not stop the calling agent from working
+    const inbound = await make(`Greatodeal answers the phone (${s.agentName})`, brain(s.model, inboundBegin(s.agentName), inboundPrompt(s.agentName)),
+      INBOUND_ANALYSIS, s.inboundLlmId, s.inboundAgentId, voice, 10);
+    await outside.platform('PATCH', `/update-phone-number/${s.fromNumber}`, { inbound_agent_id: inbound.agentId });
+    await saveCallSettings({ inboundLlmId: inbound.llmId, inboundAgentId: inbound.agentId });
+  } catch (err) {
+    console.error('callAgent inbound setup error:', err instanceof Error ? err.message.slice(0, 200) : 'unknown');
+  }
+}
+
+/* ---------- who can be called ---------- */
+
+const COMPANY = `c.id, c.name, c.name_provisional, c.town, c.country, c.country_code, c.phone, c.email, c.website, c.domain_key, c.business_type, c.signals,
+  c.stage, c.put_aside, c.unsubscribed, c.do_not_call, c.unsub_token, c.result, c.opens, c.clicks, c.emailed_at,
+  (SELECT s.lon FROM company_searches s WHERE s.id = c.search_id) AS search_lon`;
+
+export const isWarm = (row: any) => Number(row.opens) > 0 || Number(row.clicks) > 0;
+const zoneOf = (row: any) => timeZoneFor(row.country_code, row.search_lon);
+
+/** Why this company is not called ('' when it can be). */
+export function blocked(row: any, calls: any[], s: CallSettings, byHand: boolean, now: Date): string {
+  if (!e164(row.phone, row.country_code)) return 'No phone number we can dial';
+  if (row.do_not_call) return 'Asked not to be called';
+  if (row.unsubscribed) return 'Asked us to stop';
+  if (row.result === 'not_interested') return 'Said no';
+  if (row.result === 'won') return 'Already a customer';
+  if (calls.some((c) => c.status === 'queued' || c.status === 'calling')) return 'Already in the line';
+  const made = calls.filter((c) => c.status === 'done' || c.status === 'failed');
+  const final = made.find((c) => FINAL_OUTCOMES.has(c.outcome));
+  if (final) return ({ interested: 'Already interested', not_interested: 'Said no', do_not_call: 'Asked not to be called', wrong_number: 'Wrong number' } as Record<string, string>)[final.outcome];
+  if (byHand) return '';
+  const wanted = countryList(s.countries);
+  if (wanted.length && !wanted.includes(String(row.country_code || '').toUpperCase())) return 'Its country is not in Countries to call';
+  if (s.warmOnly && !isWarm(row)) return 'Has not opened our email yet';
+  if (made.length >= Math.max(1, s.tries)) return 'Called already, nobody picked up';
+  const last = made[made.length - 1];
+  if (last && new Date(last.ended_at || last.updated_at || last.created_at).getTime() > now.getTime() - RETRY_AFTER_MS) return 'Called in the last day';
+  return '';
+}
+
+async function pastCalls(ids: number[]): Promise<Map<number, any[]>> {
+  const out = new Map<number, any[]>();
+  if (!ids.length) return out;
+  const { rows } = await db().query('SELECT * FROM company_calls WHERE company_id = ANY($1::int[]) ORDER BY created_at, id', [ids]);
+  for (const c of rows) out.set(c.company_id, [...(out.get(c.company_id) || []), c]);
+  return out;
+}
+
+/** The companies that could be phoned: emailed, with a phone number, not put aside. */
+export async function callable(q = '', limit = 2000): Promise<any[]> {
+  const params: unknown[] = [];
+  let where = `c.stage = 'emailed' AND c.phone <> '' AND NOT c.put_aside`;
+  if (q) {
+    params.push(`%${q.replace(/[\\%_]/g, '\\$&')}%`);
+    where += ` AND (c.name ILIKE $1 OR c.domain_key ILIKE $1 OR c.town ILIKE $1)`;
+  }
+  return (await db().query(`SELECT ${COMPANY} FROM companies c WHERE ${where} ORDER BY c.emailed_at DESC NULLS LAST, c.id DESC LIMIT ${limit}`, params)).rows;
+}
+
+/** Puts every company that can be called in the line, each for its own best time. */
+export async function queueReady(now: Date = new Date()): Promise<number> {
+  const s = await getCallSettings();
+  const rows = await callable();
+  const history = await pastCalls(rows.map((r) => r.id));
+  const days = daysOf(s);
+  const hours = hoursOf(s);
+  const times = new Map<string, Date>();
+  let added = 0;
+  for (const row of rows) {
+    if (blocked(row, history.get(row.id) || [], s, false, now)) continue;
+    const zone = zoneOf(row);
+    if (!times.has(zone)) times.set(zone, nextTime(now, zone, days, hours));
+    await db().query(`INSERT INTO company_calls (company_id, status, mode, call_after, to_number) VALUES ($1, 'queued', 'auto', $2::timestamptz, $3)`,
+      [row.id, iso(times.get(zone)!), e164(row.phone, row.country_code)]);
+    added += 1;
+  }
+  return added;
+}
+
+/** The days or hours changed: every call it put in the line itself gets its new time. */
+export async function retime(now: Date = new Date()): Promise<number> {
+  const s = await getCallSettings();
+  const { rows } = await db().query(`SELECT k.id AS call_id, ${COMPANY} FROM company_calls k JOIN companies c ON c.id = k.company_id WHERE k.status = 'queued' AND k.mode = 'auto'`);
+  for (const row of rows) {
+    await db().query('UPDATE company_calls SET call_after = $2::timestamptz, updated_at = now() WHERE id = $1', [row.call_id, iso(nextTime(now, zoneOf(row), daysOf(s), hoursOf(s)))]);
+  }
+  return rows.length;
+}
+
+/** Off: the calls it put in the line itself leave it. Calls an admin asked for stay. */
+export async function takeBack(): Promise<number> {
+  return (await db().query(`UPDATE company_calls SET status = 'cancelled', updated_at = now() WHERE status = 'queued' AND mode = 'auto'`)).rowCount;
+}
+
+/* ---------- making the call ---------- */
+
+function variables(row: any, s: CallSettings): Record<string, string> {
+  const domain = String(row.domain_key || '').split('/')[0];
+  const name = row.name_provisional || !row.name ? domain || 'the business' : row.name;
+  return {
+    agent_name: s.agentName,
+    company_name: String(name).slice(0, 80),
+    company_town: String(row.town || row.country || 'not known').slice(0, 80),
+    business_kind: typeWords(row.business_type),
+    company_email: String(row.email || 'the best email for you').slice(0, 120),
+    website_note: row.signals ? `it does not have ${missingText(row.signals, row.business_type)} yet` : 'nothing special; do not mention their website',
+    email_note: row.emailed_at ? 'We emailed them about this a few days ago; they may have seen it.' : 'We have not emailed them yet.',
+  };
+}
+
+async function loadCompany(id: number): Promise<any | null> {
+  return (await db().query(`SELECT ${COMPANY} FROM companies c WHERE c.id = $1`, [id])).rows[0] || null;
+}
+
+/** Starts the phone call now. The row becomes "calling", or "failed" with the reason. */
+export async function place(callId: number, row: any): Promise<void> {
+  const s = await getCallSettings();
+  const to = e164(row.phone, row.country_code);
+  try {
+    if (!isSetUp(s, !!(await voiceKey()))) throw new CallError('The agent is not set up yet: press Set up the agent.');
+    if (!to) throw new CallError('This company has no phone number we can dial.');
+    const made = await outside.platform('POST', '/v2/create-phone-call', {
+      from_number: s.fromNumber, to_number: to, override_agent_id: s.agentId,
+      metadata: { company_call_id: String(callId), company_id: String(row.id) }, retell_llm_dynamic_variables: variables(row, s),
+    });
+    await db().query(
+      `UPDATE company_calls SET status = 'calling', provider_call_id = $2, from_number = $3, to_number = $4, started_at = now(), error = '', updated_at = now() WHERE id = $1`,
+      [callId, String(made?.call_id || '').slice(0, 80), s.fromNumber, to]
+    );
+  } catch (err) {
+    let text = err instanceof Error ? err.message : 'The call could not be started.';
+    if (text.includes('404')) text = `The voice platform does not know the number ${s.fromNumber}. It must be the number bought in the same account as the key.`;
+    await db().query(`UPDATE company_calls SET status = 'failed', error = $2, from_number = $3, to_number = $4, ended_at = now(), updated_at = now() WHERE id = $1`,
+      [callId, text.slice(0, 300), s.fromNumber, to]);
+  }
+}
+
+/** A call to the admin's own phone, to hear the agent. Kept like any call, so it can be played back. */
+export async function testCall(phone: string): Promise<void> {
+  const s = await getCallSettings();
+  if (!isSetUp(s, !!(await voiceKey()))) throw new CallError('Press Set up the agent first.');
+  const to = e164(phone, '');
+  if (!to) throw new CallError('Write the number with its country code, like +447700900123.');
+  const made = await outside.platform('POST', '/v2/create-phone-call', {
+    from_number: s.fromNumber, to_number: to, override_agent_id: s.agentId, metadata: { test: '1' },
+    retell_llm_dynamic_variables: {
+      agent_name: s.agentName, company_name: 'your business', company_town: 'London', business_kind: 'dental practices', company_email: 'the email on your website',
+      website_note: 'it does not have online booking yet', email_note: 'We emailed them about this a few days ago; they may have seen it.',
+    },
+  });
+  await db().query(`INSERT INTO company_calls (company_id, status, mode, provider_call_id, from_number, to_number, started_at) VALUES (NULL, 'calling', 'test', $1, $2, $3, now())`,
+    [String(made?.call_id || '').slice(0, 80), s.fromNumber, to]);
+}
+
+/** An admin asks for one company to be called, now or at its best time. Returns '' or why not. */
+export async function callByHand(companyId: number, when: 'now' | 'best', now: Date = new Date()): Promise<{ error: string; callId?: number }> {
+  const row = await loadCompany(companyId);
+  if (!row) return { error: 'Company not found.' };
+  const s = await getCallSettings();
+  const reason = blocked(row, (await pastCalls([companyId])).get(companyId) || [], s, true, now);
+  if (reason) return { error: reason };
+  const at = when === 'now' ? now : nextTime(now, zoneOf(row), daysOf(s), hoursOf(s));
+  const callId = (await db().query(`INSERT INTO company_calls (company_id, status, mode, call_after, to_number) VALUES ($1, 'queued', 'hand', $2::timestamptz, $3) RETURNING id`,
+    [companyId, iso(at), e164(row.phone, row.country_code)])).rows[0].id as number;
+  if (when === 'now') {
+    await place(callId, row);
+    const after = (await db().query('SELECT status, error FROM company_calls WHERE id = $1', [callId])).rows[0];
+    if (after.status === 'failed') return { error: after.error, callId };
+  }
+  return { error: '', callId };
+}
+
+/** Starts the calls whose time has come, only while it is a calling hour in the company's own time. */
+export async function placeDue(now: Date = new Date()): Promise<number> {
+  const s = await getCallSettings();
+  if (!isSetUp(s, !!(await voiceKey()))) return 0;
+  const { rows } = await db().query(
+    `SELECT k.id AS call_id, k.mode, ${COMPANY} FROM company_calls k JOIN companies c ON c.id = k.company_id
+     WHERE k.status = 'queued' AND k.call_after <= $1::timestamptz ORDER BY k.call_after, k.id LIMIT ${PER_ROUND * 5}`,
+    [iso(now)]
+  );
+  let started = 0;
+  for (const row of rows) {
+    if (started >= PER_ROUND) break;
+    if (row.do_not_call || row.unsubscribed || row.result === 'not_interested') {
+      await db().query(`UPDATE company_calls SET status = 'cancelled', updated_at = now() WHERE id = $1`, [row.call_id]);
+      continue;
+    }
+    const zone = zoneOf(row);
+    if (row.mode === 'auto' && !inWindow(now, zone, daysOf(s), hoursOf(s))) {
+      // its hours passed while it waited: the next good time
+      await db().query('UPDATE company_calls SET call_after = $2::timestamptz, updated_at = now() WHERE id = $1', [row.call_id, iso(nextTime(now, zone, daysOf(s), hoursOf(s)))]);
+      continue;
+    }
+    await place(row.call_id, row);
+    started += 1;
+  }
+  return started;
+}
+
+/* ---------- after the call ---------- */
+
+function outcomeOf(data: any): string {
+  const analysis = data.call_analysis || {};
+  const reason = String(data.disconnection_reason || '');
+  if (NO_ANSWER_REASONS.has(reason)) return 'no_answer';
+  if (reason === 'voicemail_reached' || analysis.in_voicemail) return 'voicemail';
+  const said = String(analysis.custom_analysis_data?.outcome || '').trim().toLowerCase();
+  if (OUTCOMES.includes(said)) return said;
+  return String(data.transcript || '').trim() ? 'unknown' : 'no_answer';
+}
+
+export const INFO_SUBJECT = '{company}: the details, as promised on the phone';
+export const INFO_BODY = [
+  'Hi {who},',
+  '',
+  'Thank you for the chat on the phone today. As promised, here is what we do for {type}:',
+  '',
+  '- an AI assistant answers your calls, website chat and WhatsApp in seconds, day and night',
+  '- it takes bookings and sends reminders',
+  '- it follows up with every new enquiry, so none is forgotten',
+  '',
+  'Setup takes a few days and your website stays as it is.',
+  '',
+  'Next step: we make a short free demo for {company}, so you can see it answer as your own business. Reply to this email with a day and time that suits you, and we will show it to you.',
+  '',
+  '{agent}',
+  'Greatodeal',
+  'https://greatodeal.com',
+].join('\n');
+
+/**
+ * The company said yes on the phone: the promised email goes right away, once, to the address
+ * they gave (or the one we have). What happened is kept on the call (info_note).
+ */
+export async function sendInfo(callId: number, row: any, call: { contactEmail: string; contactName: string }): Promise<boolean> {
+  const before = (await db().query('SELECT info_sent_at FROM company_calls WHERE id = $1', [callId])).rows[0];
+  if (!before || before.info_sent_at) return false;
+  const note = (text: string) => db().query('UPDATE company_calls SET info_note = $2, updated_at = now() WHERE id = $1', [callId, text.slice(0, 300)]);
+  const to = cleanEmail(call.contactEmail || '') || cleanEmail(row.email || '');
+  if (row.unsubscribed) {
+    await note('Not sent: they asked for no more emails.');
+    return false;
+  }
+  if (!to) {
+    await note('Not sent: no email address we can use. Check the words of the call.');
+    return false;
+  }
+  const s = await getCallSettings();
+  const who = (call.contactName || '').trim().split(/\s+/)[0] || 'there';
+  const fill = (text: string) => text.replace(/\{who\}/g, who).replace(/\{agent\}/g, s.agentName);
+  const email = buildEmail(
+    { name: row.name, nameProvisional: !!row.name_provisional, town: row.town || '', businessType: row.business_type || '', domainKey: row.domain_key || '', email: to,
+      unsubToken: row.unsub_token || '', signals: row.signals || null },
+    { subject: fill(INFO_SUBJECT), body: fill(INFO_BODY), followUpBody: '', postalAddress: (await getSettingsRow()).postalAddress },
+    { kind: 'first', trackId: '', baseUrl: MAIL_BASE_URL }
+  );
+  try {
+    await outside.mail({ to, subject: email.subject, html: email.html, text: email.text, headers: email.headers });
+  } catch (err) {
+    await note(`Not sent: the mail server said ${(err instanceof Error ? err.message : 'no').slice(0, 180)}`);
+    return false;
+  }
+  await db().query('UPDATE company_calls SET info_sent_at = now(), info_note = $2, updated_at = now() WHERE id = $1', [callId, `Sent to ${to}`]);
+  if (!row.email) await db().query(`UPDATE companies SET email = $2, updated_at = now() WHERE id = $1 AND email = ''`, [row.id, to]);
+  return true;
+}
+
+const at = (ms: unknown): string | null => (ms ? new Date(Number(ms)).toISOString() : null);
+
+/** Fills the row from what the voice platform says about the call. final: the summary is in. */
+export async function record(call: any, data: any, final: boolean): Promise<void> {
+  const analysis = data.call_analysis || {};
+  const custom = analysis.custom_analysis_data || {};
+  const seconds = data.start_timestamp && data.end_timestamp ? Math.max(0, Math.floor((Number(data.end_timestamp) - Number(data.start_timestamp)) / 1000)) : call.seconds || 0;
+  const outcome = call.mode === 'inbound' ? 'inbound' : outcomeOf(data);
+  const text = (value: unknown, old: string, max: number) => String(value || '').slice(0, max) || old || '';
+  const next = {
+    summary: text(analysis.call_summary, call.summary, 4000), nextStep: text(custom.next_step, call.next_step, 500), contactName: text(custom.contact_name, call.contact_name, 160),
+    contactEmail: text(custom.contact_email, call.contact_email, 255), callbackTime: text(custom.callback_time, call.callback_time, 160),
+    transcript: text(data.transcript, call.transcript, 60000), recordingUrl: text(data.recording_url, call.recording_url, 600),
+  };
+  await db().query(
+    `UPDATE company_calls SET status = 'done', outcome = $2, seconds = $3, started_at = COALESCE($4::timestamptz, started_at), ended_at = COALESCE($5::timestamptz, ended_at, now()),
+       summary = $6, next_step = $7, contact_name = $8, contact_email = $9, callback_time = $10, transcript = $11, recording_url = $12, updated_at = now()
+     WHERE id = $1`,
+    [call.id, outcome, seconds, at(data.start_timestamp), at(data.end_timestamp), next.summary, next.nextStep, next.contactName, next.contactEmail, next.callbackTime,
+      next.transcript, next.recordingUrl]
+  );
+
+  if (call.mode === 'inbound') {
+    if (final && (next.summary || next.nextStep) && !call.told) {
+      await db().query('UPDATE company_calls SET told = true WHERE id = $1', [call.id]);
+      const who = String(custom.caller_type || 'caller');
+      await tell(`Phone call from a ${who}`, [`From: ${call.from_number || 'number hidden'}`, next.contactName && `Name: ${next.contactName}`, next.contactEmail && `Email: ${next.contactEmail}`,
+        next.nextStep && `To do: ${next.nextStep}`, next.summary && `What was said: ${next.summary}`], call.id);
+    }
+    return;
+  }
+  if (!call.company_id || outcome === call.outcome) return;
+  const row = await loadCompany(call.company_id);
+  if (!row) return;
+  const stopFollowUp = `follow_up_state = CASE WHEN follow_up_state IN ('queued', 'failed') THEN 'none' ELSE follow_up_state END,
+    follow_up_at = CASE WHEN follow_up_state IN ('queued', 'failed') THEN NULL ELSE follow_up_at END, updated_at = now()`;
+  if (outcome === 'do_not_call') await db().query('UPDATE companies SET do_not_call = true, updated_at = now() WHERE id = $1', [row.id]);
+  else if (outcome === 'not_interested') await db().query(`UPDATE companies SET result = 'not_interested', replied_at = COALESCE(replied_at, now()), ${stopFollowUp} WHERE id = $1`, [row.id]);
+  else if (outcome === 'interested') await db().query(`UPDATE companies SET result = 'replied', replied_at = COALESCE(replied_at, now()), ${stopFollowUp} WHERE id = $1 AND result = 'waiting'`, [row.id]);
+
+  if (outcome === 'interested') await sendInfo(call.id, row, next); // they asked for it on the phone: it goes now, by itself
+  if (outcome === 'interested' || outcome === 'callback') {
+    const infoNote = (await db().query('SELECT info_note FROM company_calls WHERE id = $1', [call.id])).rows[0]?.info_note || '';
+    const title = `AI call: ${row.name} ${outcome === 'interested' ? 'wants the details' : 'asked for a call back'}`;
+    await tell(title, [`Company: ${row.name} (${row.town || row.country || 'place not known'})`, `Phone: ${call.to_number || row.phone}`, next.contactName && `Spoke to: ${next.contactName}`,
+      next.contactEmail && `Email they gave: ${next.contactEmail}`, next.callbackTime && `Call back: ${next.callbackTime}`, infoNote && `Email: ${infoNote}`,
+      next.nextStep && `Next: ${next.nextStep}`, next.summary && `What was said: ${next.summary}`], call.id);
+  }
+}
+
+async function tell(title: string, lines: Array<string | false | ''>, callId: number): Promise<void> {
+  try {
+    await outside.tell(title, lines.filter(Boolean).join('\n'), { link: '/admin/dashboard/calls', callId: String(callId) });
+  } catch (err) {
+    console.error('callAgent alert error:', err instanceof Error ? err.message : 'unknown'); // an alert must never lose the call's record
+  }
+}
+
+/** One message from the voice platform about a call. True when it was one of ours. */
+export async function hook(payload: any): Promise<boolean> {
+  const data = payload?.call || {};
+  const callId = String(data.call_id || '');
+  if (!callId) return false;
+  const find = async () => (await db().query('SELECT * FROM company_calls WHERE provider_call_id = $1 ORDER BY id LIMIT 1', [callId])).rows[0];
+  let call = await find();
+  if (!call && data.direction === 'inbound') {
+    // somebody phoned us: keep it from its first message
+    await db().query(`INSERT INTO company_calls (company_id, status, mode, provider_call_id, from_number, to_number, started_at) VALUES (NULL, 'calling', 'inbound', $1, $2, $3, now())`,
+      [callId.slice(0, 80), String(data.from_number || '').slice(0, 24), String(data.to_number || '').slice(0, 24)]);
+    call = await find();
+  }
+  if (!call) return false;
+  const event = payload.event;
+  if (event === 'call_started') await db().query(`UPDATE company_calls SET status = 'calling', started_at = now(), updated_at = now() WHERE id = $1 AND status <> 'done'`, [call.id]);
+  else if (event === 'call_ended' || event === 'call_analyzed') await record(call, data, event === 'call_analyzed');
+  return true;
+}
+
+/** A call still "calling" long after it began: the message about its end was missed, so ask. */
+export async function askAboutStuck(now: Date = new Date()): Promise<number> {
+  const { rows } = await db().query(
+    `SELECT * FROM company_calls WHERE status = 'calling' AND provider_call_id <> '' AND started_at < $1::timestamptz ORDER BY started_at DESC LIMIT 20`,
+    [iso(new Date(now.getTime() - STUCK_AFTER_MS))]
+  );
+  let fixed = 0;
+  for (const call of rows) {
+    let data: any;
+    try {
+      data = await outside.platform('GET', `/v2/get-call/${call.provider_call_id}`);
+    } catch {
+      continue;
+    }
+    if (data && ['ended', 'error', 'not_connected'].includes(data.call_status)) {
+      await record(call, data, true);
+      fixed += 1;
+    }
+  }
+  return fixed;
+}
+
+let working = false;
+
+/** One round, on a timer: fill the line (when on), start the calls that are due, ask about calls with no news. */
+export async function callTick(): Promise<void> {
+  if (working) return;
+  working = true;
+  try {
+    const s = await getCallSettings();
+    if (!isSetUp(s, !!(await voiceKey()))) return;
+    if (s.isOn) await queueReady();
+    await placeDue(); // calls an admin asked for go out even when "by itself" is off
+    await askAboutStuck();
+  } catch (err) {
+    console.error('callAgent error:', err instanceof Error ? err.message : 'unknown');
+  } finally {
+    working = false;
+  }
+}

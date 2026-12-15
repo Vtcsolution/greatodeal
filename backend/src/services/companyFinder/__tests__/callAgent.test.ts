@@ -1,0 +1,249 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import crypto from 'crypto';
+import { PGlite } from '@electric-sql/pglite';
+import { Db, useDbForTests } from '../../../config/pg';
+import { ensureFinderSchema, forgetSchemaForTests } from '../../../db/finderSchema';
+import {
+  askAboutStuck, callByHand, e164, getCallSettings, hook, inWindow, nextTime, outside, parseHours, placeDue, prompt, queueReady, retime, saveCallSettings,
+  saveVoiceKey, setup, signatureOk, takeBack, testCall,
+} from '../callAgent';
+import { deleteCompanyRow } from '../pgStore';
+
+// The AI call agent against a real PostgreSQL engine inside the test. The voice
+// platform, the mail sender and the team alert are fakes: no real call, no real email.
+
+process.env.JWT_SECRET = process.env.JWT_SECRET || 'test-secret-for-call-agent';
+
+let lite: PGlite;
+let db: Db;
+const one = async (sql: string, params: unknown[] = []) => (await db.query(sql, params)).rows[0];
+
+const sent: Array<{ method: string; path: string; body: any }> = [];
+const mails: Array<{ to: string; subject: string; text: string }> = [];
+const told: string[] = [];
+let getCall: any = null;
+
+// Tuesday 10:15 in London, 11:15 in Paris (winter time); the Sunday before.
+const TUESDAY = new Date('2026-12-15T10:15:00Z');
+const SUNDAY = new Date('2026-12-13T12:00:00Z');
+const DAYS = [1, 2, 3];
+const HOURS = parseHours('10:00-11:30, 14:00-16:00');
+
+async function addCompany(name: string, over: Record<string, unknown> = {}): Promise<number> {
+  const c = { country_code: 'gb', phone: '020 7946 0000', opens: 1, stage: 'emailed', email: `hello@${name.toLowerCase()}.example`, ...over } as Record<string, unknown>;
+  const row = await one(
+    `INSERT INTO companies (name, town, country, country_code, phone, email, website, domain_key, business_type, stage, opens, emailed_at, unsub_token, unsubscribed)
+     VALUES ($1, 'London', 'United Kingdom', $2, $3, $4, $5, $6, 'dental', $7, $8, now() - interval '2 days', $9, $10) RETURNING id`,
+    [name, c.country_code, c.phone, c.email, `https://${name.toLowerCase()}.example`, `${name.toLowerCase()}.example`, c.stage, c.opens, `tok-${name}`, c.unsubscribed === true]
+  );
+  return row.id as number;
+}
+
+test('AI call agent', async (t) => {
+  lite = new PGlite();
+  db = {
+    query: async (text, params) => {
+      const r = await lite.query(text, params as any[]);
+      return { rows: r.rows as any[], rowCount: r.affectedRows ?? 0 };
+    },
+    exec: async (sql) => {
+      await lite.exec(sql);
+    },
+  };
+  useDbForTests(db);
+  forgetSchemaForTests();
+  await ensureFinderSchema(db);
+  t.after(async () => {
+    useDbForTests(null);
+    await lite.close();
+  });
+
+  outside.platform = async (method: string, path: string, body?: unknown) => {
+    sent.push({ method, path, body });
+    if (path === '/v2/create-phone-call') return { call_id: `call_${sent.length}` };
+    if (path === '/create-retell-llm') return { llm_id: 'llm_new' };
+    if (path === '/create-agent') return { agent_id: 'agent_new' };
+    if (path === '/list-voices') return [{ voice_id: 'voice_m', gender: 'male' }, { voice_id: 'voice_f', gender: 'female', accent: 'British', provider: 'elevenlabs' }];
+    if (path.startsWith('/v2/get-call/')) return getCall;
+    return {};
+  };
+  outside.mail = async (email) => {
+    mails.push(email);
+    return 'msg@greatodeal.example';
+  };
+  outside.tell = async (title: string) => {
+    told.push(title);
+  };
+
+  await t.test('numbers, hours and the signature', () => {
+    assert.equal(e164('020 7946 0000', 'gb'), '+442079460000');
+    assert.equal(e164('+1 (938) 666-9504', ''), '+19386669504');
+    assert.equal(e164('0044 20 7946 0000', 'fr'), '+442079460000');
+    assert.equal(e164('7946 0000', 'zz'), '');
+    assert.deepEqual(parseHours('9-17'), [[540, 1020]]);
+    assert.deepEqual(parseHours('ten to four'), []);
+    assert.ok(inWindow(TUESDAY, 'Europe/London', DAYS, HOURS));
+    assert.ok(!inWindow(SUNDAY, 'Europe/London', DAYS, HOURS));
+    assert.equal(nextTime(SUNDAY, 'Europe/London', DAYS, HOURS).toISOString(), '2026-12-15T10:00:00.000Z');
+    assert.equal(nextTime(TUESDAY, 'Europe/London', [0, 4], parseHours('9:00-17:00')).toISOString(), '2026-12-18T09:00:00.000Z'); // Friday 9:00
+
+    const body = Buffer.from('{"event":"call_ended"}');
+    const stamp = String(Date.now());
+    const digest = crypto.createHmac('sha256', 'key_1').update(Buffer.concat([body, Buffer.from(stamp)])).digest('hex');
+    assert.ok(signatureOk(body, `v=${stamp},d=${digest}`, 'key_1'));
+    assert.ok(!signatureOk(body, `v=${stamp},d=${digest}`, 'key_2'));
+    assert.ok(!signatureOk(body, `v=${Number(stamp) - 10 * 60 * 1000},d=${digest}`, 'key_1'), 'an old message is refused');
+    assert.ok(!signatureOk(body, undefined, 'key_1'));
+  });
+
+  await t.test('nothing is called before set up; set up makes both agents', async () => {
+    await addCompany('Early');
+    assert.equal(await placeDue(TUESDAY), 0);
+    await assert.rejects(setup(), /key and the number/);
+    await saveVoiceKey('key_test_123');
+    await saveCallSettings({ fromNumber: '+19386669504' });
+    await setup();
+    const s = await getCallSettings();
+    assert.equal(s.agentId, 'agent_new');
+    assert.equal(s.inboundAgentId, 'agent_new');
+    assert.equal(s.voiceId, 'voice_f');
+    assert.ok(sent.some((x) => x.path === '/update-phone-number/+19386669504' && x.body.inbound_agent_id === 'agent_new'));
+    const made = sent.find((x) => x.path === '/create-retell-llm')!.body;
+    assert.ok(!/\bAI\b/.test(made.begin_message), 'the first words do not mention AI');
+    assert.ok(made.general_prompt.includes('never say you are a human'));
+    assert.ok(made.general_prompt.includes('NEVER end the call on the first'));
+    assert.ok(made.general_prompt.includes('Never give a price'));
+    assert.ok(prompt().includes('WHEN THEY PUSH BACK'));
+    const agent = sent.find((x) => x.path === '/create-agent')!.body;
+    assert.ok(agent.webhook_url.endsWith('/api/calls/hook'));
+    assert.equal(agent.voice_speed, 0.9);
+    await db.query('DELETE FROM companies');
+  });
+
+  await t.test('only warm companies join the line, each at its own best time; every country by default', async () => {
+    const warm = await addCompany('Warm');
+    await addCompany('Cold', { opens: 0 });
+    await addCompany('Nophone', { phone: '' });
+    await addCompany('Stopped', { unsubscribed: true });
+    await addCompany('NotEmailed', { stage: 'to_send' });
+    const paris = await addCompany('Paris', { country_code: 'fr', phone: '01 42 68 53 00' });
+
+    assert.equal(await queueReady(SUNDAY), 2);
+    const line = (await db.query('SELECT * FROM company_calls ORDER BY company_id')).rows;
+    assert.deepEqual(line.map((c) => c.company_id), [warm, paris]);
+    assert.equal(line[0].to_number, '+442079460000');
+    assert.equal(line[1].to_number, '+33142685300');
+    assert.equal(new Date(line[0].call_after).toISOString(), '2026-12-15T10:00:00.000Z');
+    assert.equal(new Date(line[1].call_after).toISOString(), '2026-12-15T09:00:00.000Z', '10:00 in Paris');
+    assert.equal(await queueReady(SUNDAY), 0, 'never twice in the line');
+
+    assert.equal(await placeDue(SUNDAY), 0, 'not its time yet');
+    assert.equal(await placeDue(TUESDAY), 2);
+    const call = sent.filter((x) => x.path === '/v2/create-phone-call').find((x) => x.body.to_number === '+442079460000')!.body;
+    assert.equal(call.from_number, '+19386669504');
+    assert.equal(call.override_agent_id, 'agent_new');
+    assert.equal(call.retell_llm_dynamic_variables.company_name, 'Warm');
+    assert.equal(call.retell_llm_dynamic_variables.business_kind, 'dental practices');
+    assert.equal((await one('SELECT status FROM company_calls WHERE company_id = $1', [warm])).status, 'calling');
+
+    // only chosen countries; cold companies too when "warm only" is off
+    await db.query('DELETE FROM company_calls');
+    await saveCallSettings({ countries: 'FR', warmOnly: false });
+    assert.equal(await queueReady(SUNDAY), 1);
+    await saveCallSettings({ countries: '' });
+    assert.equal(await queueReady(SUNDAY), 2, 'Warm and Cold');
+    // new hours move the line; turning it off empties it
+    await saveCallSettings({ days: '0,4', hours: '09:00-17:00' });
+    assert.equal(await retime(TUESDAY), 3);
+    assert.equal(new Date((await one('SELECT call_after FROM company_calls WHERE company_id = $1', [warm])).call_after).toISOString(), '2026-12-18T09:00:00.000Z');
+    assert.equal(await takeBack(), 3);
+    await saveCallSettings({ days: '1,2,3', hours: '10:00-11:30, 14:00-16:00', warmOnly: true });
+    await db.query('DELETE FROM company_calls');
+    await db.query('DELETE FROM companies');
+  });
+
+  await t.test('a yes: the report is kept, the promised email goes once, the team is told, never called again', async () => {
+    const id = await addCompany('Bright', { opens: 0 }); // by hand: cold companies too
+    const made = await callByHand(id, 'now', TUESDAY);
+    assert.equal(made.error, '');
+    const call = await one('SELECT * FROM company_calls WHERE id = $1', [made.callId]);
+    assert.equal(call.status, 'calling');
+
+    const start = Date.now();
+    const data = {
+      call_id: call.provider_call_id, start_timestamp: start, end_timestamp: start + 95000, disconnection_reason: 'agent_hangup',
+      transcript: 'Agent: Hi\nUser: Yes send it', recording_url: 'https://rec.example/1.wav',
+      call_analysis: { call_summary: 'The owner wants the details.', custom_analysis_data: { outcome: 'interested', contact_name: 'Emma Stone', contact_email: 'emma@bright.example', next_step: 'Make the demo.' } },
+    };
+    assert.equal(await hook({ event: 'call_analyzed', call: data }), true);
+    assert.equal(await hook({ event: 'call_analyzed', call: data }), true); // the same message twice: one email, one alert
+    const done = await one('SELECT * FROM company_calls WHERE id = $1', [made.callId]);
+    assert.equal(done.status, 'done');
+    assert.equal(done.outcome, 'interested');
+    assert.equal(done.seconds, 95);
+    assert.equal(done.recording_url, 'https://rec.example/1.wav');
+    assert.ok(done.transcript.includes('Yes send it'));
+    assert.equal(done.info_note, 'Sent to emma@bright.example');
+    assert.equal(mails.length, 1);
+    assert.equal(mails[0].to, 'emma@bright.example');
+    assert.equal(mails[0].subject, 'Bright: the details, as promised on the phone');
+    assert.ok(mails[0].text.includes('Hi Emma,') && mails[0].text.includes('Unsubscribe'));
+    assert.deepEqual(told, ['AI call: Bright wants the details']);
+    assert.equal((await one('SELECT result FROM companies WHERE id = $1', [id])).result, 'replied');
+    assert.equal((await callByHand(id, 'now', TUESDAY)).error, 'Already interested');
+    assert.equal(await deleteCompanyRow(String(id)), false, 'a company that was phoned is never deleted');
+    assert.equal(await hook({ event: 'call_ended', call: { call_id: 'someone-elses-call' } }), false);
+  });
+
+  await t.test('nobody picks up: tried again another day; "do not call" ends it for good', async () => {
+    const id = await addCompany('Quiet');
+    assert.equal(await queueReady(TUESDAY), 1);
+    assert.equal(await placeDue(TUESDAY), 1);
+    const first = await one(`SELECT * FROM company_calls WHERE company_id = $1`, [id]);
+    await hook({ event: 'call_ended', call: { call_id: first.provider_call_id, disconnection_reason: 'dial_no_answer' } });
+    assert.equal((await one('SELECT outcome FROM company_calls WHERE id = $1', [first.id])).outcome, 'no_answer');
+    assert.equal(await queueReady(new Date()), 0, 'not again the same day');
+    const later = new Date(Date.now() + 2 * 24 * 60 * 60 * 1000);
+    assert.equal(await queueReady(later), 1);
+    const second = await one(`SELECT * FROM company_calls WHERE company_id = $1 AND status = 'queued'`, [id]);
+    await db.query('UPDATE company_calls SET call_after = $2::timestamptz WHERE id = $1', [second.id, TUESDAY.toISOString()]);
+    assert.equal(await placeDue(TUESDAY), 1);
+    const placed = await one('SELECT * FROM company_calls WHERE id = $1', [second.id]);
+    await hook({ event: 'call_analyzed', call: { call_id: placed.provider_call_id, transcript: 'User: please do not call again', call_analysis: { custom_analysis_data: { outcome: 'do_not_call' } } } });
+    assert.equal((await one('SELECT do_not_call FROM companies WHERE id = $1', [id])).do_not_call, true);
+    assert.equal(await queueReady(new Date(later.getTime() + 9 * 24 * 60 * 60 * 1000)), 0);
+    assert.equal(told.length, 1, 'no alert for a no');
+  });
+
+  await t.test('a test call is kept, and a call with no end message is asked about', async () => {
+    await assert.rejects(testCall('12345'), /country code/);
+    await testCall('+447700900123');
+    const call = await one(`SELECT * FROM company_calls WHERE mode = 'test'`);
+    assert.equal(call.status, 'calling');
+    assert.equal(call.company_id, null);
+    getCall = { call_id: call.provider_call_id, call_status: 'ended', start_timestamp: 1000, end_timestamp: 61000, transcript: 'Agent: Hi, this is Sara\nUser: Hello',
+      recording_url: 'https://rec.example/t.wav', call_analysis: { call_summary: 'A test.', custom_analysis_data: { outcome: 'interested' } } };
+    assert.equal(await askAboutStuck(new Date(Date.now() + 5 * 60 * 1000)), 1);
+    const done = await one('SELECT * FROM company_calls WHERE id = $1', [call.id]);
+    assert.equal(done.status, 'done');
+    assert.equal(done.seconds, 60);
+    assert.equal(done.recording_url, 'https://rec.example/t.wav');
+    assert.equal(mails.length, 1, 'no email for a test call');
+  });
+
+  await t.test('a call made to us is kept apart and the team is told once', async () => {
+    const data: any = { call_id: 'call_in_1', direction: 'inbound', from_number: '+447700900555', to_number: '+19386669504' };
+    assert.equal(await hook({ event: 'call_started', call: data }), true);
+    Object.assign(data, { start_timestamp: 1000, end_timestamp: 121000, transcript: 'Agent: Hello\nUser: I run a clinic', recording_url: 'https://rec.example/in.wav',
+      call_analysis: { call_summary: 'A clinic owner asks for a demo.', custom_analysis_data: { caller_type: 'business', contact_name: 'Mia', contact_email: 'mia@clinic.example', next_step: 'Email Mia a demo time.' } } });
+    await hook({ event: 'call_analyzed', call: data });
+    await hook({ event: 'call_analyzed', call: data });
+    const row = await one(`SELECT * FROM company_calls WHERE mode = 'inbound'`);
+    assert.equal(row.outcome, 'inbound');
+    assert.equal(row.from_number, '+447700900555');
+    assert.equal(row.seconds, 120);
+    assert.equal(row.contact_email, 'mia@clinic.example');
+    assert.deepEqual(told.slice(1), ['Phone call from a business']);
+  });
+});

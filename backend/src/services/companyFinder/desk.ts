@@ -182,7 +182,8 @@ export async function nextReadyIds(limit: number): Promise<string[]> {
 export async function clearNotEmailed(): Promise<number> {
   const { rowCount } = await db().query(
     `DELETE FROM companies c WHERE c.stage = 'to_send' AND NOT c.unsubscribed AND c.send_state IN ('none', 'failed')
-       AND NOT EXISTS (SELECT 1 FROM company_emails e WHERE e.company_id = c.id)`
+       AND NOT EXISTS (SELECT 1 FROM company_emails e WHERE e.company_id = c.id)
+       AND NOT EXISTS (SELECT 1 FROM company_calls k WHERE k.company_id = c.id)`
   );
   return rowCount;
 }

@@ -172,6 +172,20 @@ export const companyFinderApi = {
   sendNext: (count: number, followUp: boolean) => api.post('/companies/send-next', { count, followUp }),
 };
 
+export const callAgentApi = {
+  state: () => api.get('/calls'),
+  saveKeys: (data: { key?: string; number?: string }) => api.put('/calls/keys', data),
+  setSwitch: (on: boolean) => api.put('/calls/switch', { on }),
+  saveOptions: (data: Record<string, unknown>) => api.put('/calls/options', data),
+  setup: () => api.post('/calls/setup'),
+  test: (phone: string) => api.post('/calls/test', { phone }),
+  companies: (q: string) => api.get('/calls/companies', { params: { q } }),
+  call: (companyId: string, when: 'now' | 'best') => api.post('/calls/call', { companyId, when }),
+  cancel: (id: string) => api.post(`/calls/${id}/cancel`),
+  list: (params: Record<string, unknown>) => api.get('/calls/list', { params }),
+  publicNumber: () => api.get('/calls/number'),
+};
+
 export const pageContentApi = {
   getPublic: (page: string) => api.get(`/page-content/public/${page}`),
   getAll: () => api.get('/page-content'),

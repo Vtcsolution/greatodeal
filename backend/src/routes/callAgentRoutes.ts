@@ -1,0 +1,42 @@
+import { NextFunction, Request, Response, Router } from 'express';
+import { db, pgConfigured } from '../config/pg';
+import { ensureFinderSchema } from '../db/finderSchema';
+import {
+  callCompany, callHook, callMe, cancelCall, getState, listCallable, listCalls, publicNumber, saveKeys, saveOptions, setUpAgent, switchOn,
+} from '../controllers/callAgentController';
+import { adminAuth, requireFullAdmin } from '../middleware/adminAuth';
+
+// The voice platform's messages (no login; each one is signed). Mounted in server.ts with the raw body.
+export const callHookRouter = Router();
+callHookRouter.post('/', callHook);
+
+// "AI call agent": full admins only (it holds the voice key and phones companies).
+const router = Router();
+router.get('/number', publicNumber); // the Contact page, no login
+router.use(adminAuth, requireFullAdmin);
+router.use(async (_req: Request, res: Response, next: NextFunction) => {
+  if (!pgConfigured()) {
+    res.status(503).json({ success: false, message: 'The company database is not set up yet. Add DATABASE_URL (PostgreSQL) on the server.' });
+    return;
+  }
+  try {
+    await ensureFinderSchema(db());
+    next();
+  } catch (err) {
+    console.error('callAgent database error:', err instanceof Error ? err.message : 'unknown');
+    res.status(503).json({ success: false, message: 'The company database (PostgreSQL) cannot be reached right now.' });
+  }
+});
+
+router.get('/', getState);
+router.put('/keys', saveKeys);
+router.put('/switch', switchOn);
+router.put('/options', saveOptions);
+router.post('/setup', setUpAgent);
+router.post('/test', callMe);
+router.get('/companies', listCallable);
+router.post('/call', callCompany);
+router.get('/list', listCalls);
+router.post('/:id/cancel', cancelCall);
+
+export default router;

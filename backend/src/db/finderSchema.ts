@@ -170,6 +170,66 @@ const MIGRATIONS: Array<{ id: string; statements: string[] }> = [
       `ALTER TABLE finder_settings ADD COLUMN whatsapp_text TEXT NOT NULL DEFAULT ''`,
     ],
   },
+  {
+    // The AI call agent: its calls, its settings, and "never phone this company again".
+    id: '003_call_agent',
+    statements: [
+      `ALTER TABLE companies ADD COLUMN do_not_call BOOLEAN NOT NULL DEFAULT false`,
+      // company_id is empty for a test call to the admin's own phone and for a call somebody made to us.
+      // ON DELETE RESTRICT: a company that was phoned cannot be deleted, so it is never phoned again by mistake.
+      `CREATE TABLE company_calls (
+        id INTEGER GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+        company_id INTEGER REFERENCES companies (id) ON DELETE RESTRICT,
+        status TEXT NOT NULL DEFAULT 'queued' CHECK (status IN ('queued', 'calling', 'done', 'failed', 'cancelled')),
+        mode TEXT NOT NULL DEFAULT 'auto' CHECK (mode IN ('auto', 'hand', 'test', 'inbound')),
+        call_after TIMESTAMPTZ,
+        provider_call_id TEXT NOT NULL DEFAULT '',
+        from_number TEXT NOT NULL DEFAULT '',
+        to_number TEXT NOT NULL DEFAULT '',
+        started_at TIMESTAMPTZ,
+        ended_at TIMESTAMPTZ,
+        seconds INTEGER NOT NULL DEFAULT 0,
+        outcome TEXT NOT NULL DEFAULT '',
+        summary TEXT NOT NULL DEFAULT '',
+        next_step TEXT NOT NULL DEFAULT '',
+        contact_name TEXT NOT NULL DEFAULT '',
+        contact_email TEXT NOT NULL DEFAULT '',
+        callback_time TEXT NOT NULL DEFAULT '',
+        transcript TEXT NOT NULL DEFAULT '',
+        recording_url TEXT NOT NULL DEFAULT '',
+        error TEXT NOT NULL DEFAULT '',
+        info_sent_at TIMESTAMPTZ,
+        info_note TEXT NOT NULL DEFAULT '',
+        told BOOLEAN NOT NULL DEFAULT false,
+        created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+        updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+      )`,
+      `CREATE INDEX company_calls_company_ix ON company_calls (company_id)`,
+      `CREATE INDEX company_calls_line_ix ON company_calls (call_after) WHERE status = 'queued'`,
+      `CREATE INDEX company_calls_provider_ix ON company_calls (provider_call_id) WHERE provider_call_id <> ''`,
+      // A single row of settings (id is always 1). Calling by itself starts switched off.
+      `CREATE TABLE call_settings (
+        id INTEGER PRIMARY KEY CHECK (id = 1),
+        from_number TEXT NOT NULL DEFAULT '',
+        agent_name TEXT NOT NULL DEFAULT 'Sara',
+        model TEXT NOT NULL DEFAULT 'gpt-4.1',
+        is_on BOOLEAN NOT NULL DEFAULT false,
+        warm_only BOOLEAN NOT NULL DEFAULT true,
+        countries TEXT NOT NULL DEFAULT '',
+        days TEXT NOT NULL DEFAULT '1,2,3',
+        hours TEXT NOT NULL DEFAULT '10:00-11:30, 14:00-16:00',
+        tries INTEGER NOT NULL DEFAULT 2,
+        agent_id TEXT NOT NULL DEFAULT '',
+        llm_id TEXT NOT NULL DEFAULT '',
+        voice_id TEXT NOT NULL DEFAULT '',
+        inbound_agent_id TEXT NOT NULL DEFAULT '',
+        inbound_llm_id TEXT NOT NULL DEFAULT '',
+        show_number BOOLEAN NOT NULL DEFAULT false,
+        updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+      )`,
+      `INSERT INTO call_settings (id) VALUES (1)`,
+    ],
+  },
 ];
 
 let ready: Promise<void> | null = null;

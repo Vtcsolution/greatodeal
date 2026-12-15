@@ -1,0 +1,320 @@
+import { Request, Response } from 'express';
+import { db, iso, pgConfigured } from '../config/pg';
+import { ensureFinderSchema } from '../db/finderSchema';
+import {
+  askAboutStuck, blocked, callable, callByHand, CallError, cleanNumber, countryList, daysOf, e164, getCallSettings, hook, HOOK_URL, hoursOf, hoursText, isSetUp,
+  isWarm, nextTime, OUTCOMES, parseHours, queueReady, retime, saveCallSettings, saveVoiceKey, setup, signatureOk, takeBack, testCall, voiceKey,
+} from '../services/companyFinder/callAgent';
+import { timeZoneFor } from '../services/companyFinder/country';
+import { fromRow, isId } from '../services/companyFinder/pgStore';
+
+/** Admin, AI call agent: the "Call agent" and "Calls" pages, and the voice platform's messages about calls. */
+
+const fail = (res: Response, status: number, message: string) => {
+  res.status(status).json({ success: false, message });
+};
+const logError = (where: string, error: unknown) => console.error(`callAgent ${where} error:`, error instanceof Error ? error.message : 'unknown');
+// Test calls and calls made to us are shown, but never counted as calls to companies.
+const REAL = `mode IN ('auto', 'hand')`;
+
+async function state() {
+  const s = await getCallSettings();
+  const hasKey = !!(await voiceKey());
+  const n = (
+    await db().query(
+      `SELECT count(*) FILTER (WHERE status = 'queued')::int AS waiting,
+              min(call_after) FILTER (WHERE status = 'queued') AS next_call_at,
+              count(*) FILTER (WHERE status = 'calling' AND ${REAL})::int AS calling,
+              count(*) FILTER (WHERE ${REAL} AND status IN ('done', 'failed') AND started_at >= date_trunc('day', now()))::int AS called_today,
+              count(*) FILTER (WHERE ${REAL} AND status = 'done')::int AS called_total,
+              count(*) FILTER (WHERE ${REAL} AND status = 'done' AND outcome IN ('interested', 'callback', 'not_interested', 'do_not_call', 'gatekeeper', 'unknown'))::int AS talked,
+              count(*) FILTER (WHERE ${REAL} AND outcome = 'interested')::int AS interested,
+              count(*) FILTER (WHERE ${REAL} AND outcome = 'callback')::int AS callbacks,
+              (COALESCE(sum(seconds) FILTER (WHERE ${REAL}), 0) / 60)::int AS minutes,
+              count(*) FILTER (WHERE mode = 'inbound')::int AS incoming
+       FROM company_calls`
+    )
+  ).rows[0];
+  const outcomes = (await db().query(`SELECT outcome, count(*)::int AS n FROM company_calls WHERE ${REAL} AND status = 'done' AND outcome <> '' GROUP BY outcome ORDER BY n DESC`)).rows;
+  const perDay = (
+    await db().query(
+      `SELECT to_char(d, 'YYYY-MM-DD') AS day,
+              (SELECT count(*)::int FROM company_calls k WHERE ${REAL} AND k.status = 'done' AND k.started_at >= d AND k.started_at < d + interval '1 day') AS calls,
+              (SELECT count(*)::int FROM company_calls k WHERE ${REAL} AND k.outcome = 'interested' AND k.started_at >= d AND k.started_at < d + interval '1 day') AS interested
+       FROM generate_series(date_trunc('day', now()) - interval '13 days', date_trunc('day', now()), interval '1 day') AS d ORDER BY d`
+    )
+  ).rows;
+  const now = new Date();
+  const rows = await callable();
+  const history = new Map<number, any[]>();
+  if (rows.length) {
+    for (const c of (await db().query('SELECT * FROM company_calls WHERE company_id = ANY($1::int[]) ORDER BY created_at, id', [rows.map((r) => r.id)])).rows) {
+      history.set(c.company_id, [...(history.get(c.company_id) || []), c]);
+    }
+  }
+  return {
+    hasKey, hasNumber: !!s.fromNumber, fromNumber: s.fromNumber, setUp: isSetUp(s, hasKey), on: s.isOn, warmOnly: s.warmOnly, countries: countryList(s.countries).join(', '),
+    callDays: daysOf(s), callHours: hoursText(hoursOf(s)), tries: s.tries, agentName: s.agentName, hookUrl: HOOK_URL, answers: !!s.inboundAgentId, shown: s.showNumber,
+    ...fromRow(n), outcomes, days: perDay,
+    canCallNow: rows.filter((r) => !blocked(r, history.get(r.id) || [], s, false, now)).length,
+  };
+}
+
+export const getState = async (_req: Request, res: Response): Promise<void> => {
+  try {
+    res.json({ success: true, data: await state() });
+  } catch (error) {
+    logError('getState', error);
+    fail(res, 500, 'Could not load the call agent.');
+  }
+};
+
+export const saveKeys = async (req: Request, res: Response): Promise<void> => {
+  try {
+    const key = typeof req.body?.key === 'string' ? req.body.key.trim() : '';
+    const number = typeof req.body?.number === 'string' ? cleanNumber(req.body.number) : '';
+    if (key && (key.length < 8 || key.length > 300)) return fail(res, 400, 'That does not look like a key.');
+    if (req.body?.number && (number.length < 9 || number.length > 16)) return fail(res, 400, 'Write the number with its country code, like +19386669504.');
+    if (!key && !number) return fail(res, 400, 'Write the key or the number.');
+    if (key) await saveVoiceKey(key);
+    if (number) await saveCallSettings({ fromNumber: number });
+    res.json({ success: true, data: await state() });
+  } catch (error) {
+    logError('saveKeys', error);
+    fail(res, 500, 'Could not save.');
+  }
+};
+
+export const switchOn = async (req: Request, res: Response): Promise<void> => {
+  try {
+    const on = req.body?.on === true;
+    const s = await getCallSettings();
+    if (on && !isSetUp(s, !!(await voiceKey()))) return fail(res, 400, 'Do the three set-up steps first.');
+    await saveCallSettings({ isOn: on });
+    if (on) await queueReady();
+    else await takeBack();
+    res.json({ success: true, data: await state() });
+  } catch (error) {
+    logError('switchOn', error);
+    fail(res, 500, 'Could not change the switch.');
+  }
+};
+
+export const saveOptions = async (req: Request, res: Response): Promise<void> => {
+  try {
+    const body = req.body || {};
+    const patch: Record<string, unknown> = {};
+    if (typeof body.warmOnly === 'boolean') patch.warmOnly = body.warmOnly;
+    if (typeof body.shown === 'boolean') patch.showNumber = body.shown;
+    if (typeof body.countries === 'string') {
+      const text = body.countries.trim();
+      const list = countryList(text);
+      if (text && !/^all$/i.test(text) && list.length !== text.split(/[,;]/).filter((x: string) => x.trim()).length) {
+        return fail(res, 400, 'Write two-letter country codes with commas, like GB, US, AE. Leave it empty for every country.');
+      }
+      patch.countries = list.join(',');
+    }
+    if (typeof body.agentName === 'string') {
+      const name = body.agentName.trim();
+      if (name.length < 2 || name.length > 30) return fail(res, 400, 'The name must be 2 to 30 letters.');
+      patch.agentName = name;
+    }
+    if (body.tries !== undefined) {
+      const tries = Math.floor(Number(body.tries));
+      if (!(tries >= 1 && tries <= 10)) return fail(res, 400, 'Tries must be between 1 and 10.');
+      patch.tries = tries;
+    }
+    let timesChanged = false;
+    if (Array.isArray(body.days)) {
+      const days = [...new Set(body.days.map(Number).filter((d: number) => Number.isInteger(d) && d >= 0 && d <= 6))].sort();
+      if (!days.length) return fail(res, 400, 'Pick at least one day.');
+      patch.days = days.join(',');
+      timesChanged = true;
+    }
+    if (typeof body.hours === 'string') {
+      const hours = parseHours(body.hours);
+      if (!hours.length) return fail(res, 400, 'Write the hours like 10:00-11:30, 14:00-16:00.');
+      patch.hours = hoursText(hours);
+      timesChanged = true;
+    }
+    await saveCallSettings(patch);
+    if (timesChanged) await retime(); // the line moves to the new hours
+    const s = await getCallSettings();
+    if (s.isOn) await queueReady();
+    res.json({ success: true, data: await state() });
+  } catch (error) {
+    logError('saveOptions', error);
+    fail(res, 500, 'Could not save.');
+  }
+};
+
+export const setUpAgent = async (_req: Request, res: Response): Promise<void> => {
+  try {
+    await setup();
+    res.json({ success: true, data: await state() });
+  } catch (error) {
+    if (error instanceof CallError) return fail(res, 400, error.message);
+    logError('setUpAgent', error);
+    fail(res, 500, 'Could not set up the agent.');
+  }
+};
+
+export const callMe = async (req: Request, res: Response): Promise<void> => {
+  try {
+    await testCall(String(req.body?.phone || ''));
+    res.status(202).json({ success: true });
+  } catch (error) {
+    if (error instanceof CallError) return fail(res, 400, error.message);
+    logError('callMe', error);
+    fail(res, 500, 'Could not start the call.');
+  }
+};
+
+const localClock = (moment: Date | string | null, zone: string) => {
+  if (!moment) return '';
+  try {
+    return new Intl.DateTimeFormat('en-GB', { timeZone: zone, weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(new Date(moment));
+  } catch {
+    return '';
+  }
+};
+
+/** The companies that can be phoned, each with why not (when it cannot) and its best time. */
+export const listCallable = async (req: Request, res: Response): Promise<void> => {
+  try {
+    const q = String(req.query.q || '').trim().slice(0, 100);
+    const s = await getCallSettings();
+    const now = new Date();
+    const rows = await callable(q, 60);
+    const history = new Map<number, any[]>();
+    if (rows.length) {
+      for (const c of (await db().query('SELECT * FROM company_calls WHERE company_id = ANY($1::int[]) ORDER BY created_at, id', [rows.map((r) => r.id)])).rows) {
+        history.set(c.company_id, [...(history.get(c.company_id) || []), c]);
+      }
+    }
+    res.json({
+      success: true,
+      data: rows.map((r) => {
+        const zone = timeZoneFor(r.country_code, r.search_lon);
+        const best = nextTime(now, zone, daysOf(s), hoursOf(s));
+        const byHand = blocked(r, history.get(r.id) || [], s, true, now);
+        return {
+          companyId: String(r.id), name: r.name, town: r.town, country: r.country, phone: e164(r.phone, r.country_code) || r.phone, warm: isWarm(r),
+          blocked: byHand || (s.warmOnly && !isWarm(r) ? 'Has not opened our email yet' : ''), cannotCall: !!byHand, bestTime: iso(best), localTime: localClock(best, zone),
+        };
+      }),
+    });
+  } catch (error) {
+    logError('listCallable', error);
+    fail(res, 500, 'Could not load the companies.');
+  }
+};
+
+export const callCompany = async (req: Request, res: Response): Promise<void> => {
+  try {
+    const id = String(req.body?.companyId || '');
+    const when = req.body?.when === 'now' ? 'now' : 'best';
+    if (!isId(id)) return fail(res, 400, 'Company not found.');
+    const out = await callByHand(Number(id), when);
+    if (out.error) return fail(res, 400, out.error);
+    res.status(201).json({ success: true });
+  } catch (error) {
+    logError('callCompany', error);
+    fail(res, 500, 'Could not start the call.');
+  }
+};
+
+export const cancelCall = async (req: Request, res: Response): Promise<void> => {
+  try {
+    if (!isId(req.params.id)) return fail(res, 404, 'Call not found.');
+    const { rowCount } = await db().query(`UPDATE company_calls SET status = 'cancelled', updated_at = now() WHERE id = $1 AND status = 'queued'`, [Number(req.params.id)]);
+    if (rowCount !== 1) return fail(res, 400, 'This call is not waiting any more.');
+    res.json({ success: true });
+  } catch (error) {
+    logError('cancelCall', error);
+    fail(res, 500, 'Could not take it out.');
+  }
+};
+
+/** show=line: waiting calls. show=done: calls to companies (and test calls). show=in: calls made to us. */
+export const listCalls = async (req: Request, res: Response): Promise<void> => {
+  try {
+    const show = ['line', 'in'].includes(String(req.query.show)) ? String(req.query.show) : 'done';
+    const outcome = String(req.query.outcome || '');
+    const page = Math.max(1, Math.floor(Number(req.query.page)) || 1);
+    const pageSize = 25;
+    if (show !== 'line') await askAboutStuck().catch(() => 0); // a call whose end message never came is asked about now
+    const params: unknown[] = [];
+    let where = show === 'line' ? `k.status = 'queued'` : show === 'in' ? `k.mode = 'inbound'` : `k.mode <> 'inbound' AND k.status IN ('calling', 'done', 'failed')`;
+    if (show === 'done' && OUTCOMES.includes(outcome)) {
+      params.push(outcome);
+      where += ` AND k.outcome = $${params.length}`;
+    }
+    const total = (await db().query(`SELECT count(*)::int AS n FROM company_calls k WHERE ${where}`, params)).rows[0].n as number;
+    const order = show === 'line' ? 'k.call_after, k.id' : 'COALESCE(k.started_at, k.created_at) DESC, k.id DESC';
+    const { rows } = await db().query(
+      `SELECT k.*, c.name, c.town, c.country, c.country_code, c.website, c.phone,
+              (SELECT s.lon FROM company_searches s WHERE s.id = c.search_id) AS search_lon,
+              (SELECT count(*)::int FROM company_calls p WHERE p.company_id = k.company_id AND p.id <= k.id AND p.status IN ('done', 'failed', 'calling')) AS tries
+       FROM company_calls k LEFT JOIN companies c ON c.id = k.company_id
+       WHERE ${where} ORDER BY ${order} LIMIT ${pageSize} OFFSET ${(page - 1) * pageSize}`,
+      params
+    );
+    res.json({
+      success: true,
+      data: {
+        total, page, pages: Math.max(1, Math.ceil(total / pageSize)),
+        items: rows.map((r) => ({
+          id: String(r.id), companyId: r.company_id ? String(r.company_id) : '',
+          name: r.company_id ? r.name : r.mode === 'inbound' ? 'Call to us' : 'Test call to your phone',
+          town: r.town || '', country: r.country || '', website: r.website || '',
+          phone: (r.mode === 'inbound' ? r.from_number : r.to_number) || r.phone || '', status: r.status, mode: r.mode, callAfter: r.call_after,
+          localTime: r.company_id ? localClock(r.call_after, timeZoneFor(r.country_code, r.search_lon)) : '', startedAt: r.started_at, seconds: r.seconds, outcome: r.outcome,
+          summary: r.summary, nextStep: r.next_step, contactName: r.contact_name, contactEmail: r.contact_email, callbackTime: r.callback_time, transcript: r.transcript,
+          recordingUrl: r.recording_url, error: r.error, infoNote: r.info_note, tries: r.company_id ? r.tries : 1,
+        })),
+      },
+    });
+  } catch (error) {
+    logError('listCalls', error);
+    fail(res, 500, 'Could not load the calls.');
+  }
+};
+
+/* ---------- no login ---------- */
+
+/** The number shown on the Contact page: only when an admin turned it on and the answering agent exists. */
+export const publicNumber = async (_req: Request, res: Response): Promise<void> => {
+  try {
+    if (!pgConfigured()) {
+      res.json({ success: true, data: { phone: '' } });
+      return;
+    }
+    await ensureFinderSchema(db());
+    const s = await getCallSettings();
+    res.json({ success: true, data: { phone: s.showNumber && s.inboundAgentId ? s.fromNumber : '' } });
+  } catch {
+    res.json({ success: true, data: { phone: '' } });
+  }
+};
+
+/** The voice platform tells us a call started, ended or was summed up. Signed with our key. */
+export const callHook = async (req: Request, res: Response): Promise<void> => {
+  try {
+    if (!pgConfigured()) return fail(res, 503, 'Not set up.');
+    await ensureFinderSchema(db());
+    const raw: Buffer = Buffer.isBuffer(req.body) ? req.body : Buffer.from('');
+    if (!signatureOk(raw, req.header('x-retell-signature'), await voiceKey())) return fail(res, 401, 'Bad signature.');
+    let payload: unknown;
+    try {
+      payload = JSON.parse(raw.toString('utf8'));
+    } catch {
+      return fail(res, 400, 'Not JSON.');
+    }
+    await hook(payload);
+    res.json({ success: true });
+  } catch (error) {
+    logError('callHook', error);
+    fail(res, 500, 'Could not keep the call.');
+  }
+};

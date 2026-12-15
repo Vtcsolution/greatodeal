@@ -1,10 +1,10 @@
 'use client';
 
-import React, { useState, useRef } from 'react';
+import React, { useEffect, useState, useRef } from 'react';
 import Link from 'next/link';
 import { Mail, Phone, MapPin, Send, CheckCircle, ChevronDown, Search, X, Sparkles, Shield, Clock, Users } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { contactApi } from '@/lib/api';
+import { callAgentApi, contactApi } from '@/lib/api';
 import { countryCodes as countries, isoCode } from '@/lib/countryCodes';
 import { usePageContent } from '@/hooks/usePageContent';
 
@@ -40,6 +40,16 @@ const contactInfo = [
 
 export default function ContactClient() {
   const [formData, setFormData] = useState({ fullName: '', company: '', countryCode: '+92', phone: '', email: '', services: '', message: '' });
+  // "Call us": the number the AI agent answers, shown only when it is switched on in the admin panel.
+  const [callUs, setCallUs] = useState<typeof contactInfo>([]);
+  useEffect(() => {
+    callAgentApi.publicNumber()
+      .then(res => {
+        const phone: string = res.data?.data?.phone || '';
+        if (phone) setCallUs([{ icon: Phone, label: 'Call us', value: phone, href: `tel:${phone}` }]);
+      })
+      .catch(() => undefined);
+  }, []);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isSuccess, setIsSuccess] = useState(false);
   const [showCountrySearch, setShowCountrySearch] = useState(false);
@@ -232,7 +242,7 @@ export default function ContactClient() {
               <div className="bg-white/[0.02] p-6 sm:p-7 rounded-2xl border border-white/[0.06]">
                 <h2 className="text-xl sm:text-2xl font-bold mb-6 tracking-tight">{content.sidebarTitle}</h2>
                 <div className="space-y-4">
-                  {contactInfo.map(({ icon: Icon, label, value, href }, i) => (
+                  {[...callUs, ...contactInfo].map(({ icon: Icon, label, value, href }, i) => (
                     <a key={i} href={href} {...(href.startsWith('http') ? { target: '_blank', rel: 'noopener noreferrer' } : {})} className="flex items-start gap-4 p-4 bg-[#090909] rounded-xl border border-white/[0.06] hover:border-[#6EE7B7]/20 transition-all duration-700 group">
                       <div className="w-11 h-11 bg-[#6EE7B7]/[0.06] border border-[#6EE7B7]/[0.08] rounded-lg flex items-center justify-center shrink-0 group-hover:shadow-[0_0_12px_rgba(110,231,183,0.1)] transition-all duration-700">
                         <Icon className="w-5 h-5 text-[#6EE7B7]" />

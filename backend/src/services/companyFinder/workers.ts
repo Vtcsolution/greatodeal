@@ -1,6 +1,7 @@
 import { db, pgConfigured } from '../../config/pg';
 import { ensureFinderSchema } from '../../db/finderSchema';
 import { autopilotTick } from './autopilot';
+import { callTick } from './callAgent';
 import { sendQueueTick } from './pgOutreach';
 import { siteReadTick } from './siteWorker';
 
@@ -13,6 +14,8 @@ const SITE_EVERY_MS = 30 * 1000;
 // The send queue sends one email per turn, so this is the pause between two emails.
 export const PAUSE_BETWEEN_EMAILS_MS = 45 * 1000;
 const AUTOPILOT_EVERY_MS = 5 * 60 * 1000;
+// The AI call agent starts at most 10 calls per round.
+const CALLS_EVERY_MS = 5 * 60 * 1000;
 
 let started = false;
 
@@ -34,6 +37,7 @@ export function startCompanyFinderWorkers(): void {
   setInterval(safely(siteReadTick, 'site reader'), SITE_EVERY_MS);
   setInterval(safely(() => sendQueueTick(), 'send queue'), PAUSE_BETWEEN_EMAILS_MS);
   setInterval(safely(autopilotTick, 'autopilot'), AUTOPILOT_EVERY_MS);
+  setInterval(safely(callTick, 'call agent'), CALLS_EVERY_MS);
   ensureFinderSchema(db())
     .then(() => console.log('Find companies: PostgreSQL tables are ready.'))
     .catch((err) => console.error('Find companies: PostgreSQL is not reachable:', err instanceof Error ? err.message : 'unknown'));
