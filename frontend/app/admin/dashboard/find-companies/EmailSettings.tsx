@@ -14,6 +14,8 @@ export interface FinderSettings {
   testAddress: string;
   pauseSeconds: number;
   whatsappText: string;
+  dailyEmails: number;
+  sentLastDay: number;
   autopilotOn: boolean;
   places: Array<{ id: string; businessType: string; town: string; country: string; radiusKm: number; dueAt: string | null; lastRunAt: string | null; lastNote: string }>;
 }
@@ -28,6 +30,7 @@ export default function EmailSettings({ settings, onSaved, startOpen = false }: 
     followUpDays: String(settings.followUpDays),
     postalAddress: settings.postalAddress,
     whatsappText: settings.whatsappText,
+    dailyEmails: settings.dailyEmails ? String(settings.dailyEmails) : '',
   });
   const [saving, setSaving] = useState(false);
   const [note, setNote] = useState('');
@@ -43,7 +46,7 @@ export default function EmailSettings({ settings, onSaved, startOpen = false }: 
     setError('');
     setNote('');
     try {
-      await companyFinderApi.saveSettings({ ...form, followUpDays: Number(form.followUpDays) });
+      await companyFinderApi.saveSettings({ ...form, followUpDays: Number(form.followUpDays), dailyEmails: Number(form.dailyEmails) || 0 });
       setNote('Saved');
       onSaved();
     } catch (err) {
@@ -98,6 +101,13 @@ export default function EmailSettings({ settings, onSaved, startOpen = false }: 
           <div>
             <label className={label}>WhatsApp message (you send it by hand from each company's card; {'{company}'} {'{town}'} {'{type}'} {'{missing}'} are filled in)</label>
             <textarea value={form.whatsappText} onChange={set('whatsappText')} rows={3} maxLength={1000} className={textarea} />
+          </div>
+          <div className="max-w-md">
+            <label className={label}>Most emails in 24 hours (empty: no limit)</label>
+            <input type="number" min={0} value={form.dailyEmails} onChange={set('dailyEmails')} placeholder="No limit" className={input} />
+            <p className="mt-1.5 text-sm text-[#b3ae9f]">
+              Your mailbox plan has its own limit. Keep this a little under it, or the mailbox can be blocked. When it is reached, the rest wait and go out later.
+            </p>
           </div>
           <div className="flex items-center gap-3">
             <button onClick={save} disabled={saving} className={primaryButton}>

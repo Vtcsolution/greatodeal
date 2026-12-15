@@ -86,7 +86,7 @@ test('PostgreSQL storage', async (t) => {
     await ensureFinderSchema(db);
     forgetSchemaForTests();
     await ensureFinderSchema(db);
-    assert.equal((await one('SELECT count(*)::int AS n FROM finder_migrations')).n, 4); // each step is recorded once
+    assert.equal((await one('SELECT count(*)::int AS n FROM finder_migrations')).n, 5); // each step is recorded once
     const settings = await getSettingsRow();
     assert.equal(settings.autopilotOn, false, 'autopilot starts off');
     assert.equal(settings.followUpDays, 4);
@@ -188,6 +188,13 @@ test('PostgreSQL storage', async (t) => {
     await sendQueueTick(good.mailer, TUESDAY);
     assert.equal(good.sent.length, 1);
     assert.equal((await one(`SELECT count(*)::int AS n FROM companies WHERE stage = 'emailed'`)).n, 1);
+    // The day's limit is reached: nothing more goes out until it is lifted.
+    const { saveDailyEmails, sentLastDay } = require('../desk');
+    await saveDailyEmails(1);
+    assert.equal(await sentLastDay(TUESDAY), 1);
+    await sendQueueTick(good.mailer, TUESDAY);
+    assert.equal(good.sent.length, 1);
+    await saveDailyEmails(0);
     await sendQueueTick(good.mailer, TUESDAY);
     await sendQueueTick(good.mailer, TUESDAY);
     assert.equal(good.sent.length, 2);

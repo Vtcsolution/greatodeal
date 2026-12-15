@@ -238,6 +238,11 @@ const MIGRATIONS: Array<{ id: string; statements: string[] }> = [
       `ALTER TABLE company_calls ADD COLUMN lead_reason TEXT NOT NULL DEFAULT ''`,
     ],
   },
+  {
+    // Most emails in any 24 hours (0: no limit), to stay under the mailbox plan's own limit.
+    id: '005_daily_emails',
+    statements: [`ALTER TABLE finder_settings ADD COLUMN daily_emails INTEGER NOT NULL DEFAULT 0`],
+  },
 ];
 
 let ready: Promise<void> | null = null;

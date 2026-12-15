@@ -105,7 +105,7 @@ export default function FindCompaniesPage() {
       {counts && settings && (
         <div className="text-sm text-[#e2ded2] space-y-1.5 mb-3">
           <p>
-            <span className={strong}>{counts.sentToday}</span> emails sent today (no daily limit) · <span className={strong}>{counts.queued}</span> waiting, one about every {settings.pauseSeconds} seconds{counts.sentFrom ? ` · sent from ${counts.sentFrom}` : ''}
+            <span className={strong}>{counts.sentToday}</span> emails sent today ({settings.dailyEmails ? `${settings.sentLastDay} of ${settings.dailyEmails} in the last 24 hours${settings.sentLastDay >= settings.dailyEmails ? ': limit reached, the rest wait' : ''}` : 'no daily limit'}) · <span className={strong}>{counts.queued}</span> waiting, one about every {settings.pauseSeconds} seconds{counts.sentFrom ? ` · sent from ${counts.sentFrom}` : ''}
           </p>
           <p>
             <span className={strong}>{counts.ready}</span> ready to send (website read and an email found) · <span className={strong}>{counts.callNow}</span> good to call now · <span className={strong}>{counts.emailNow}</span> good to email now

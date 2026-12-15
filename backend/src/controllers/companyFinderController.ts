@@ -13,7 +13,7 @@ import { buildEmail, DEFAULT_BODY, DEFAULT_FOLLOW_UP, DEFAULT_SUBJECT } from '..
 import { encryptSecret } from '../services/companyFinder/secrets';
 import {
   addByHand, clearNotEmailed, DEFAULT_WHATSAPP, deskCounts, editCompanyRow, getWhatsappText, listDesk, nextReadyIds, readSiteAgainRow,
-  saveWhatsappText, searchPlaceAgainRow, setWhatsappSentRow,
+  saveWhatsappText, getDailyEmails, saveDailyEmails, sentLastDay, searchPlaceAgainRow, setWhatsappSentRow,
 } from '../services/companyFinder/desk';
 import { listCities, listCountries, listStates } from '../services/companyFinder/geo';
 import { SourceName } from '../services/companyFinder/types';
@@ -334,6 +334,8 @@ export const getSettings = async (_req: Request, res: Response): Promise<void> =
         autopilotOn: s.autopilotOn,
         places,
         whatsappText: (await getWhatsappText()) || DEFAULT_WHATSAPP,
+        dailyEmails: await getDailyEmails(),
+        sentLastDay: await sentLastDay(),
       },
     });
   } catch (error) {
@@ -354,6 +356,10 @@ export const saveSettings = async (req: Request, res: Response): Promise<void> =
     if (!Number.isFinite(followUpDays) || followUpDays < 2 || followUpDays > 30) return fail(res, 400, 'The follow-up can go out 2 to 30 days after the first email.');
     await saveSettingsRow({ subject, body, followUpBody, postalAddress, followUpDays });
     if (typeof req.body?.whatsappText === 'string') await saveWhatsappText(text(req.body.whatsappText, 1000));
+    if (req.body?.dailyEmails !== undefined) {
+      const most = Math.round(Number(req.body.dailyEmails));
+      await saveDailyEmails(Number.isFinite(most) && most > 0 ? Math.min(most, 100000) : 0);
+    }
     res.json({ success: true });
   } catch (error) {
     logError('saveSettings', error);

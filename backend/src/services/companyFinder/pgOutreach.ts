@@ -6,6 +6,7 @@ import { timeZoneFor } from './country';
 import { isFreeMailDomain } from './emailPicker';
 import { EmailKind, Mailer, OutCompany, OutreachStore, SendDeps, sendOne, whyNotEmail } from './outreach';
 import { getSettingsRow } from './pgStore';
+import { getDailyEmails, sentLastDay } from './desk';
 import { PitchSettings } from './pitch';
 
 /** The sending rules of outreach.ts, backed by PostgreSQL and the site's existing mail setup. */
@@ -284,6 +285,8 @@ export async function sendQueueTick(mailer: Mailer = realMailer, at?: Date): Pro
     const now = at || new Date(); // tests pass a fixed moment
     await flagInterrupted();
     let deps: SendDeps | null = null;
+    const most = await getDailyEmails();
+    if (most > 0 && (await sentLastDay(now)) >= most) return; // the day's emails are used up: the rest wait
 
     for (let i = 0; i < 25; i++) {
       const { rows } = await db().query(

@@ -214,6 +214,26 @@ export async function searchPlaceAgainRow(id: string): Promise<boolean> {
   return rowCount === 1;
 }
 
+/** Most emails in any 24 hours (0: no limit). The mailbox plan has its own limit; this keeps us under it. */
+export async function getDailyEmails(): Promise<number> {
+  const { rows } = await db().query('SELECT daily_emails FROM finder_settings WHERE id = 1');
+  return Number(rows[0]?.daily_emails) || 0;
+}
+
+export async function saveDailyEmails(n: number): Promise<void> {
+  await db().query('UPDATE finder_settings SET daily_emails = $1, updated_at = now() WHERE id = 1', [n]);
+}
+
+/** First emails and follow-ups sent in the 24 hours before `now`. */
+export async function sentLastDay(now: Date = new Date()): Promise<number> {
+  const { rows } = await db().query(
+    `SELECT (count(*) FILTER (WHERE emailed_at > $1::timestamptz - interval '24 hours')
+           + count(*) FILTER (WHERE follow_up_sent_at > $1::timestamptz - interval '24 hours'))::int AS n FROM companies`,
+    [now.toISOString()]
+  );
+  return Number(rows[0]?.n) || 0;
+}
+
 export async function getWhatsappText(): Promise<string> {
   const { rows } = await db().query('SELECT whatsapp_text FROM finder_settings WHERE id = 1');
   return rows[0]?.whatsapp_text || '';
