@@ -264,6 +264,15 @@ const MIGRATIONS: Array<{ id: string; statements: string[] }> = [
       `ALTER TABLE company_calls ADD COLUMN demo_data TEXT NOT NULL DEFAULT ''`,
     ],
   },
+  {
+    // The demo engine runs beside the website on the same server. demo_id: the demo's number in it (to train or open it).
+    // demo_auto: approved demos need no OK from the admin; they go out at the company's time by themselves.
+    id: '008_demo_engine',
+    statements: [
+      `ALTER TABLE company_calls ADD COLUMN demo_id INTEGER`,
+      `ALTER TABLE call_settings ADD COLUMN demo_auto BOOLEAN NOT NULL DEFAULT false`,
+    ],
+  },
 ];
 
 let ready: Promise<void> | null = null;

@@ -45,6 +45,7 @@ export const navGroups = [
     items: [
       { href: '/admin/dashboard/call-agent', icon: PhoneCall, label: 'Call agent', operatorVisible: false },
       { href: '/admin/dashboard/calls', icon: PhoneIncoming, label: 'Calls', operatorVisible: false },
+      { href: '/admin/dashboard/demos', icon: Briefcase, label: 'Demos', operatorVisible: false },
     ],
   },
   {

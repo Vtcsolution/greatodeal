@@ -82,18 +82,9 @@ export default function CallsPage() {
       {!data && !error && <p className="flex items-center gap-2 text-[#b3ae9f]"><Loader2 className="w-4 h-4 animate-spin" /> Loading</p>}
       {data && data.items.length === 0 && waiting && show === 'done' && (
         <div className="rounded-xl border border-[#e0b84a] bg-[#141410] p-4 text-[16px] text-[#e2ded2] space-y-2">
-          {data.crmReady ? (
-            <>
-              <p className="font-semibold text-[#e0b84a]">No demo is waiting for your OK right now.</p>
-              <p>A demo is made by itself within about 5 minutes after a company says yes on the phone. To make one now: press this button off, press Hot, and on the company's card press Make the demo. It takes up to 2 minutes. Then See the email and Approve show on that card.</p>
-            </>
-          ) : (
-            <>
-              <p className="font-semibold text-[#e0b84a]">No demo can be made yet: the demo CRM is not connected.</p>
-              <p>Open Call agent and do step 4, Connect the demo CRM: the CRM address and the shared key. After that, demos are made by themselves and show here with the email to read and approve.</p>
-              <Link href="/admin/dashboard/call-agent" className="inline-block font-semibold text-[#8fd18c] hover:underline">Open Call agent, step 4</Link>
-            </>
-          )}
+          <p className="font-semibold text-[#e0b84a]">No demo is waiting for your OK right now.</p>
+          <p>A demo is made by itself within about 5 minutes after a company says yes on the phone. To make one now: press this button off, press Hot, and on the company's card press Make the demo. All demos are on the Demos page.</p>
+          <Link href="/admin/dashboard/demos" className="inline-block font-semibold text-[#8fd18c] hover:underline">Open Demos</Link>
         </div>
       )}
       {data && data.items.length === 0 && !(waiting && show === 'done') && (

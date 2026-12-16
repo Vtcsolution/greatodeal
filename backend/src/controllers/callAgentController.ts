@@ -2,7 +2,7 @@ import { Request, Response } from 'express';
 import { db, iso, pgConfigured } from '../config/pg';
 import { ensureFinderSchema } from '../db/finderSchema';
 import {
-  askAboutStuck, blocked, callable, callByHand, CallError, cleanNumber, approveDemo, countryList, crmAccess, crmReady, demoPreview, holdDemo, makeDemo, outside, saveCrm, daysOf, e164, getCallSettings, hook, HOOK_URL, hoursOf, hoursText, isSetUp,
+  askAboutStuck, blocked, callable, callByHand, CallError, cleanNumber, approveDemo, countryList, crmAccess, crmReady, demoTraining, engineKeys, engineStatus, engineVoiceSetup, openDemo, trainDemo, demoPreview, holdDemo, makeDemo, outside, saveCrm, daysOf, e164, getCallSettings, hook, HOOK_URL, hoursOf, hoursText, isSetUp,
   isWarm, leadTemp, missingWords, nextTime, OUTCOMES, parseHours, queueReady, retime, saveCallSettings, saveVoiceKey, sendInfoAgain, setup, signatureOk, takeBack, testCall, voiceKey,
 } from '../services/companyFinder/callAgent';
 import { timeZoneFor } from '../services/companyFinder/country';
@@ -22,6 +22,7 @@ async function state() {
   const s = await getCallSettings();
   const hasKey = !!(await voiceKey());
   const crm = await crmAccess();
+  const engine = await engineStatus();
   const n = (
     await db().query(
       `SELECT count(*) FILTER (WHERE status = 'queued')::int AS waiting,
@@ -58,7 +59,7 @@ async function state() {
     }
   }
   return {
-    crmUrl: crm.url, crmHasKey: !!crm.key, crmReady: !!crm.url && !!crm.key,
+    crmUrl: crm.url, crmHasKey: !!crm.key, crmReady: engine.ok, engine, demoAuto: s.demoAuto,
     demosWaiting: (await db().query(`SELECT count(*)::int AS n FROM company_calls WHERE demo_state = 'ready'`)).rows[0].n as number,
     hasKey, hasNumber: !!s.fromNumber, fromNumber: s.fromNumber, setUp: isSetUp(s, hasKey), on: s.isOn, warmOnly: s.warmOnly, countries: countryList(s.countries).join(', '),
     callDays: daysOf(s), callHours: hoursText(hoursOf(s)), tries: s.tries, agentName: s.agentName, hookUrl: HOOK_URL, answers: !!s.inboundAgentId, shown: s.showNumber,
@@ -271,12 +272,75 @@ export const saveCrmLink = async (req: Request, res: Response): Promise<void> =>
   }
 };
 
+/** The demo engine, run from here: the keys it needs to talk, and whether demo emails go out without an OK. */
+export const saveEngine = async (req: Request, res: Response): Promise<void> => {
+  try {
+    const chatKey = typeof req.body?.chatKey === 'string' ? req.body.chatKey.trim() : '';
+    const voicePublicKey = typeof req.body?.voicePublicKey === 'string' ? req.body.voicePublicKey.trim() : '';
+    if ((chatKey && chatKey.length < 20) || (voicePublicKey && voicePublicKey.length < 8)) return fail(res, 400, 'That does not look like a key.');
+    if (typeof req.body?.auto === 'boolean') await saveCallSettings({ demoAuto: req.body.auto });
+    if (chatKey || voicePublicKey) await engineKeys({ chatKey: chatKey || undefined, voicePublicKey: voicePublicKey || undefined });
+    res.json({ success: true, data: await state() });
+  } catch (error) {
+    logError('saveEngine', error);
+    fail(res, error instanceof CallError ? 400 : 500, error instanceof CallError ? error.message : 'Could not save.');
+  }
+};
+
+/** Makes the demo engine's call agents with the voice key saved on the Call agent page. */
+export const setUpEngineVoice = async (_req: Request, res: Response): Promise<void> => {
+  try {
+    await engineVoiceSetup();
+    res.json({ success: true, data: await state() });
+  } catch (error) {
+    logError('setUpEngineVoice', error);
+    fail(res, error instanceof CallError ? 400 : 500, error instanceof CallError ? error.message : 'Could not set up the voice.');
+  }
+};
+
+export const getTraining = async (req: Request, res: Response): Promise<void> => {
+  try {
+    if (!isId(req.params.id)) return fail(res, 404, 'Call not found.');
+    const t = await demoTraining(Number(req.params.id));
+    if (!t) return fail(res, 404, 'This call has no demo yet.');
+    res.json({ success: true, data: t });
+  } catch (error) {
+    logError('getTraining', error);
+    fail(res, error instanceof CallError ? 400 : 500, error instanceof CallError ? error.message : 'Could not load the training.');
+  }
+};
+
+export const saveTraining = async (req: Request, res: Response): Promise<void> => {
+  try {
+    if (!isId(req.params.id)) return fail(res, 404, 'Call not found.');
+    const brief = typeof req.body?.brief === 'string' ? req.body.brief.trim() : '';
+    if (brief.length < 20) return fail(res, 400, 'Write a few sentences about the business.');
+    if (!(await trainDemo(Number(req.params.id), brief))) return fail(res, 404, 'This call has no demo yet.');
+    res.json({ success: true });
+  } catch (error) {
+    logError('saveTraining', error);
+    fail(res, error instanceof CallError ? 400 : 500, error instanceof CallError ? error.message : 'Could not save the training.');
+  }
+};
+
+export const openDemoDashboard = async (req: Request, res: Response): Promise<void> => {
+  try {
+    if (!isId(req.params.id)) return fail(res, 404, 'Call not found.');
+    const link = await openDemo(Number(req.params.id));
+    if (!link) return fail(res, 404, 'This call has no demo yet.');
+    res.json({ success: true, data: { link } });
+  } catch (error) {
+    logError('openDemoDashboard', error);
+    fail(res, error instanceof CallError ? 400 : 500, error instanceof CallError ? error.message : 'Could not open it.');
+  }
+};
+
 /** The demo part of one call's card, after something changed. */
 async function demoOf(callId: number) {
   const r = (await db().query(
-    `SELECT k.demo_note, k.demo_url, k.demo_state, k.demo_send_at, c.country_code, (SELECT s.lon FROM company_searches s WHERE s.id = c.search_id) AS search_lon
+    `SELECT k.demo_note, k.demo_url, k.demo_state, k.demo_send_at, k.demo_id, c.country_code, (SELECT s.lon FROM company_searches s WHERE s.id = c.search_id) AS search_lon
      FROM company_calls k LEFT JOIN companies c ON c.id = k.company_id WHERE k.id = $1`, [callId])).rows[0] || {};
-  return { demoNote: r.demo_note || '', demoUrl: r.demo_url || '', demoState: r.demo_state || '', demoSendAt: r.demo_send_at || null,
+  return { demoNote: r.demo_note || '', demoUrl: r.demo_url || '', demoState: r.demo_state || '', demoSendAt: r.demo_send_at || null, hasDemo: !!r.demo_id,
     demoLocal: r.demo_send_at ? localClock(r.demo_send_at, timeZoneFor(r.country_code, r.search_lon)) : '' };
 }
 
@@ -360,6 +424,7 @@ export const listCalls = async (req: Request, res: Response): Promise<void> => {
     const TEMPS: Record<string, string> = { hot: 'k.lead_score >= 70', warm: 'k.lead_score >= 40 AND k.lead_score < 70', cold: 'k.lead_score < 40' };
     if (show !== 'line' && TEMPS[temp]) where += ` AND ${TEMPS[temp]}`;
     if (show === 'done' && req.query.demo === 'ready') where += ` AND k.demo_state = 'ready'`; // demos waiting for the admin's OK
+    if (show === 'done' && req.query.demo === 'any') where += ` AND (k.demo_state <> '' OR k.demo_note <> '')`; // every call that has a demo
     const total = (await db().query(`SELECT count(*)::int AS n FROM company_calls k WHERE ${where}`, params)).rows[0].n as number;
     const order = show === 'line' ? 'k.call_after, k.id' : `${TEMPS[temp] ? 'k.lead_score DESC, ' : ''}COALESCE(k.started_at, k.created_at) DESC, k.id DESC`;
     const { rows } = await db().query(
@@ -381,7 +446,7 @@ export const listCalls = async (req: Request, res: Response): Promise<void> => {
           phone: (r.mode === 'inbound' ? r.from_number : r.to_number) || r.phone || '', status: r.status, mode: r.mode, callAfter: r.call_after,
           localTime: r.company_id ? localClock(r.call_after, timeZoneFor(r.country_code, r.search_lon)) : '', startedAt: r.started_at, seconds: r.seconds, outcome: r.outcome,
           summary: r.summary, nextStep: r.next_step, contactName: r.contact_name, contactEmail: r.contact_email, callbackTime: r.callback_time, transcript: r.transcript,
-          recordingUrl: r.recording_url, error: r.error, infoNote: r.info_note, demoNote: r.demo_note || '', demoUrl: r.demo_url || '', demoState: r.demo_state || '', demoSendAt: r.demo_send_at || null,
+          recordingUrl: r.recording_url, error: r.error, infoNote: r.info_note, demoNote: r.demo_note || '', demoUrl: r.demo_url || '', demoState: r.demo_state || '', demoSendAt: r.demo_send_at || null, hasDemo: !!r.demo_id,
           demoLocal: r.demo_send_at && r.company_id ? localClock(r.demo_send_at, timeZoneFor(r.country_code, r.search_lon)) : '', leadScore: r.lead_score, leadTemp: leadTemp(r.lead_score), leadReason: r.lead_reason, tries: r.company_id ? r.tries : 1,
         })),
       },

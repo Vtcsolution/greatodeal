@@ -287,18 +287,36 @@ test('AI call agent', async (t) => {
   });
 
   await t.test('a yes on the phone: the demo is made, waits for the OK, and its login goes out in their daytime', async () => {
-    const { approveDemo, crmReady, demoPreview, demoTick, holdDemo, makeDemo, saveCrm } = require('../callAgent');
+    const { approveDemo, crmReady, demoPreview, demoTick, demoTraining, engineKeys, engineStatus, forgetEngine, holdDemo, makeDemo, openDemo, saveCallSettings, trainDemo } = require('../callAgent');
     const asked: any[] = [];
+    const engine: any[] = [];
     let n = 0;
+    // the demo maker is not running: nothing is made
+    (outside as any).crm = async () => { throw new Error('The demo engine did not answer.'); };
+    forgetEngine();
+    assert.equal(await demoTick(TUESDAY), 0, 'not running: nothing is made');
+    assert.equal((await engineStatus()).ok, false);
+    // it runs beside the website: no address, no key
     (outside as any).crm = async (method: string, path: string, body?: any) => {
+      if (path !== '/demo') {
+        engine.push({ method, path, body });
+        if (path === '/ping') return { ok: true, chat: true, voice: false, voice_key: true, voice_public_key: false, voice_agents: 0, voice_agents_of: 13, demos: 2 };
+        if (path === '/demos/41') return { brief: 'They are a dental practice.', agent_name: 'Sara' };
+        if (path === '/demos/41/open') return { link: 'https://crm.example/go/admin-look' };
+        return { ok: true };
+      }
       asked.push({ method, path, body });
       n += 1;
-      return { ok: true, link: `https://crm.example/go/token${n}`, login: 'https://crm.example/login', page: 'https://crm.example/c/bright', email: body.email, password: `pass-word-${n}`, days: 30, site: { items: 4 } };
+      return { ok: true, id: 41, link: `https://crm.example/go/token${n}`, login: 'https://crm.example/login', page: 'https://crm.example/c/bright', email: body.email, password: `pass-word-${n}`, days: 30, site: { items: 4 } };
     };
-    assert.equal(await demoTick(TUESDAY), 0, 'not connected: nothing is made');
-    assert.equal(asked.length, 0);
-    await saveCrm({ url: 'https://crm.example/', key: 'a-long-shared-key-for-tests-1234567890' });
+    forgetEngine();
     assert.equal(await crmReady(), true);
+    assert.deepEqual([(await engineStatus()).chat, (await engineStatus()).voice, (await engineStatus()).demos], [true, false, 2]);
+    // the voice key the website already has is handed over; a key typed on the Demos page too
+    await engineKeys({ voicePublicKey: 'public_key_typed' });
+    const given = engine.find((e) => e.path === '/connections/voice');
+    assert.equal(given.body.values.RETELL_PUBLIC_KEY, 'public_key_typed');
+    assert.ok(given.body.values.RETELL_API_KEY, 'the saved voice key goes with it');
     const state = async () => one(`SELECT * FROM company_calls WHERE outcome = 'interested' AND company_id IS NOT NULL`);
 
     // made by itself, but nothing is emailed before the admin says yes
@@ -314,6 +332,12 @@ test('AI call agent', async (t) => {
     assert.equal(call.demo_url, 'https://crm.example/c/bright');
     assert.ok(!call.demo_data.includes('pass-word-1'), 'the login is kept encrypted');
     assert.ok(told.includes('Demo ready for your OK: Bright'));
+    // the admin reads and changes what the assistant knows, and opens the dashboard, all from here
+    assert.equal(call.demo_id, 41);
+    assert.equal((await demoTraining(call.id)).brief, 'They are a dental practice.');
+    assert.equal(await trainDemo(call.id, 'Closed on Sundays. Offer the Tuesday clinic.'), true);
+    assert.equal(engine.find((e) => e.path === '/demos/41/train').body.brief, 'Closed on Sundays. Offer the Tuesday clinic.');
+    assert.equal(await openDemo(call.id), 'https://crm.example/go/admin-look');
     await demoTick(TUESDAY);
     assert.equal(asked.length, 1, 'made once');
     assert.equal(mails.length, before);
@@ -355,12 +379,24 @@ test('AI call agent', async (t) => {
     assert.ok((await demoPreview(call.id)).text.includes('Password: pass-word-2'));
     assert.equal(mails.length, before + 1);
 
-    // the CRM is down: the reason is kept, and it is tried three times at most
+    // "send by themselves": made and approved in one go, sent inside their hours without an OK
+    await saveCallSettings({ demoAuto: true });
     await db.query(`UPDATE company_calls SET demo_state = '', demo_data = '', demo_note = '', demo_tries = 0 WHERE id = $1`, [call.id]);
-    (outside as any).crm = async () => { throw new Error('The demo CRM did not answer.'); };
+    assert.equal(await demoTick(TUESDAY), 1);
+    assert.equal((await state()).demo_state, 'sent');
+    assert.ok(mails[mails.length - 1].text.includes('Password: pass-word-3'));
+    await saveCallSettings({ demoAuto: false });
+
+    // the demo maker fails on one demo: the reason is kept, and it is tried three times at most
+    await db.query(`UPDATE company_calls SET demo_state = '', demo_data = '', demo_note = '', demo_tries = 0 WHERE id = $1`, [call.id]);
+    const works = (outside as any).crm;
+    (outside as any).crm = async (method: string, path: string, body?: any) => {
+      if (path === '/demo') throw new Error('The demo engine said: no.');
+      return works(method, path, body);
+    };
     for (let i = 0; i < 5; i++) await demoTick(TUESDAY);
     const failed = await state();
-    assert.equal(failed.demo_note, 'Not sent: The demo CRM did not answer.');
+    assert.equal(failed.demo_note, 'Not sent: The demo engine said: no.');
     assert.equal(failed.demo_tries, 3);
   });
 });

@@ -86,8 +86,6 @@ export default function CallAgentPage() {
   const [error, setError] = useState('');
   const [key, setKey] = useState('');
   const [number, setNumber] = useState('');
-  const [crmUrl, setCrmUrl] = useState('');
-  const [crmKey, setCrmKey] = useState('');
   const [phone, setPhone] = useState('');
   const [testAs, setTestAs] = useState('');
   const [countries, setCountries] = useState('');
@@ -183,8 +181,8 @@ export default function CallAgentPage() {
         </Link>
       </div>
       {s.demosWaiting > 0 && (
-        <Link href="/admin/dashboard/calls" className="block mb-4 rounded-xl border border-[#e0b84a] bg-[#141410] p-3 text-[16px] text-[#e0b84a] hover:underline">
-          {s.demosWaiting} {s.demosWaiting === 1 ? 'demo is' : 'demos are'} made and waiting for your OK. Open Calls, press "Demos waiting for your OK", read the email and approve it.
+        <Link href="/admin/dashboard/demos" className="block mb-4 rounded-xl border border-[#e0b84a] bg-[#141410] p-3 text-[16px] text-[#e0b84a] hover:underline">
+          {s.demosWaiting} {s.demosWaiting === 1 ? 'demo is' : 'demos are'} made and waiting for your OK. Open Demos, read the email and approve it.
         </Link>
       )}
 
@@ -305,26 +303,13 @@ export default function CallAgentPage() {
             </button>
           </div>
         </Step>
-        <Step n={4} done={s.crmReady} title="Connect the demo CRM">
+        <Step n={4} done={s.crmReady} title="Demos for companies that say yes">
           <p className="text-[16px] text-[#e2ded2] mt-0.5">
             {s.crmReady
-              ? `Done. When a company says yes on the phone, its own demo is made in ${s.crmUrl.replace('https://', '')}, trained with its details and website. You read the email on the Calls page and approve it; it then goes out in the company's own daytime.`
-              : 'When a company says yes on the phone, its own demo dashboard is made in your CRM, trained with its details and website. You see the email first and approve it; it then goes out in the daytime of that company. In the CRM open Connections, Greatodeal website, and type a long shared key. Type the same key here.'}
+              ? 'Ready. A company that says yes on the phone gets its own demo, made by itself and trained with its details and website. See them, read the email and approve it on the Demos page.'
+              : 'The demo maker is not answering yet. Open the Demos page to see what is missing.'}
           </p>
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 mt-3 max-w-[760px]">
-            <div>
-              <label className={label}>CRM address</label>
-              <input value={crmUrl} onChange={e => setCrmUrl(e.target.value)} placeholder={s.crmUrl || 'https://crm.greatodeal.tech'} className={input} />
-            </div>
-            <div>
-              <label className={label}>Shared key {s.crmHasKey && <span className="text-[#8fd18c] text-sm">(saved)</span>}</label>
-              <input type="password" autoComplete="off" value={crmKey} onChange={e => setCrmKey(e.target.value)} placeholder={s.crmHasKey ? 'Type a new key to replace it' : 'The same key as in the CRM'} className={input} />
-            </div>
-          </div>
-          <button onClick={() => run('crm', async () => { const res = await callAgentApi.saveCrm({ url: crmUrl.trim() || undefined, key: crmKey.trim() || undefined }); setCrmUrl(''); setCrmKey(''); return res.data.message || 'Saved.'; })}
-            disabled={!!busy || (!crmUrl.trim() && !crmKey.trim())} className={`${s.crmReady ? plainButton : primaryButton} mt-3`}>
-            {spin('crm')} {s.crmReady ? 'Save and check again' : 'Connect'}
-          </button>
+          <Link href="/admin/dashboard/demos" className={`${plainButton} mt-3`}>Open Demos</Link>
         </Step>
       </div>
 

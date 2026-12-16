@@ -427,15 +427,14 @@ async function realPlatform(method: string, path: string, body?: unknown): Promi
 /** Asks the demo CRM (its /api/partner address) with the shared key. */
 async function realCrm(method: string, path: string, body?: unknown): Promise<any> {
   const { url, key } = await crmAccess();
-  if (!url || !key) throw new CallError('The demo CRM is not connected yet.');
   let res: Response;
   try {
     res = await fetch(`${url}/api/partner${path}`, {
-      method, headers: { 'X-Partner-Key': key, 'Content-Type': 'application/json' },
+      method, headers: { ...(key ? { 'X-Partner-Key': key } : {}), 'Content-Type': 'application/json' },
       body: body === undefined ? undefined : JSON.stringify(body), signal: AbortSignal.timeout(150_000), // it reads their website first
     });
   } catch {
-    throw new CallError('The demo CRM did not answer.');
+    throw new CallError('The demo engine did not answer.');
   }
   const text = await res.text();
   let data: any = {};
@@ -444,8 +443,8 @@ async function realCrm(method: string, path: string, body?: unknown): Promise<an
   } catch {
     data = {};
   }
-  if (res.status === 401) throw new CallError('The demo CRM says the key is wrong. It must be the same key on both sides.');
-  if (res.status >= 400) throw new CallError(`The demo CRM said: ${String(data.detail || res.status).slice(0, 160)}`);
+  if (res.status === 401) throw new CallError('The demo engine refused the key.');
+  if (res.status >= 400) throw new CallError(`The demo engine said: ${String(typeof data.detail === 'string' ? data.detail : res.status).slice(0, 160)}`);
   return data;
 }
 
@@ -474,6 +473,7 @@ export interface CallSettings {
   inboundAgentId: string;
   inboundLlmId: string;
   showNumber: boolean;
+  demoAuto: boolean;
 }
 
 export async function getCallSettings(): Promise<CallSettings> {
@@ -481,13 +481,13 @@ export async function getCallSettings(): Promise<CallSettings> {
   return {
     fromNumber: row.fromNumber || '', agentName: row.agentName || 'Sara', model: row.model || 'gpt-4.1', isOn: !!row.isOn, warmOnly: row.warmOnly !== false,
     countries: row.countries || '', days: row.days || '', hours: row.hours || '', tries: Number(row.tries) || 2, agentId: row.agentId || '', llmId: row.llmId || '',
-    voiceId: row.voiceId || '', inboundAgentId: row.inboundAgentId || '', inboundLlmId: row.inboundLlmId || '', showNumber: !!row.showNumber,
+    voiceId: row.voiceId || '', inboundAgentId: row.inboundAgentId || '', inboundLlmId: row.inboundLlmId || '', showNumber: !!row.showNumber, demoAuto: !!row.demoAuto,
   };
 }
 
 const SETTING_COLUMNS: Record<keyof CallSettings, string> = {
   fromNumber: 'from_number', agentName: 'agent_name', model: 'model', isOn: 'is_on', warmOnly: 'warm_only', countries: 'countries', days: 'days', hours: 'hours',
-  tries: 'tries', agentId: 'agent_id', llmId: 'llm_id', voiceId: 'voice_id', inboundAgentId: 'inbound_agent_id', inboundLlmId: 'inbound_llm_id', showNumber: 'show_number',
+  tries: 'tries', agentId: 'agent_id', llmId: 'llm_id', voiceId: 'voice_id', inboundAgentId: 'inbound_agent_id', inboundLlmId: 'inbound_llm_id', showNumber: 'show_number', demoAuto: 'demo_auto',
 };
 
 export async function saveCallSettings(patch: Partial<CallSettings>): Promise<void> {
@@ -502,11 +502,13 @@ export async function saveCallSettings(patch: Partial<CallSettings>): Promise<vo
   if (sets.length) await db().query(`UPDATE call_settings SET ${sets.join(', ')}, updated_at = now() WHERE id = 1`, params);
 }
 
-/* The demo CRM: its address is kept with the call settings, its shared key encrypted with the other keys. */
+/* The demo engine (the CRM that holds each company's demo). It runs beside the website on the same server and
+   answers the website without a key. Only when it lives on another server is an address and a shared key kept. */
 const CRM_SOURCE = 'crm';
+const ENGINE_LOCAL = (process.env.DEMO_ENGINE_URL || 'http://127.0.0.1:8300').replace(/\/+$/, '');
 
 export async function crmAccess(): Promise<{ url: string; key: string }> {
-  const url = String((await db().query('SELECT crm_url FROM call_settings WHERE id = 1')).rows[0]?.crm_url || '');
+  const url = String((await db().query('SELECT crm_url FROM call_settings WHERE id = 1')).rows[0]?.crm_url || '') || ENGINE_LOCAL;
   const { rows } = await db().query('SELECT secret FROM finder_keys WHERE source = $1', [CRM_SOURCE]);
   let key = '';
   try {
@@ -517,12 +519,75 @@ export async function crmAccess(): Promise<{ url: string; key: string }> {
   return { url, key };
 }
 
+/** What the engine says about itself (chat ready, voice ready, how many demos), or why it cannot be reached. */
+export async function engineStatus(): Promise<{ ok: boolean; message: string; chat: boolean; voice: boolean; voiceKey: boolean; voicePublicKey: boolean; voiceAgents: number; voiceAgentsOf: number; demos: number }> {
+  const none = { ok: false, message: '', chat: false, voice: false, voiceKey: false, voicePublicKey: false, voiceAgents: 0, voiceAgentsOf: 0, demos: 0 };
+  try {
+    const s = await outside.crm('GET', '/ping');
+    if (!s?.ok) return { ...none, message: 'The demo engine did not answer.' };
+    return { ok: true, message: '', chat: !!s.chat, voice: !!s.voice, voiceKey: !!s.voice_key, voicePublicKey: !!s.voice_public_key, voiceAgents: Number(s.voice_agents) || 0,
+      voiceAgentsOf: Number(s.voice_agents_of) || 0, demos: Number(s.demos) || 0 };
+  } catch (err) {
+    return { ...none, message: err instanceof Error ? err.message : 'The demo engine did not answer.' };
+  }
+}
+
+// asked at most once a minute; forgotten when something about it is saved
+let engineSeen = { at: 0, ok: false };
+export const forgetEngine = () => {
+  engineSeen = { at: 0, ok: false };
+};
 export const crmReady = async () => {
-  const { url, key } = await crmAccess();
-  return !!url && !!key;
+  if (Date.now() - engineSeen.at > 60_000) engineSeen = { at: Date.now(), ok: (await engineStatus()).ok };
+  return engineSeen.ok;
 };
 
+/** Gives the engine what it needs to talk: the voice key the website already has, and any key typed on the Demos page. */
+export async function engineKeys(input: { chatKey?: string; voicePublicKey?: string }): Promise<void> {
+  const voice: Record<string, string> = {};
+  const own = await voiceKey();
+  if (own) voice.RETELL_API_KEY = own;
+  if (input.voicePublicKey) voice.RETELL_PUBLIC_KEY = input.voicePublicKey;
+  if (Object.keys(voice).length) await outside.crm('PUT', '/connections/voice', { values: voice });
+  if (input.chatKey) await outside.crm('PUT', '/connections/chat', { values: { ANTHROPIC_API_KEY: input.chatKey } });
+  forgetEngine();
+}
+
+/** Makes the engine's call agents (one per kind of business), so a demo can be talked to by voice. */
+export async function engineVoiceSetup(): Promise<void> {
+  await engineKeys({});
+  await outside.crm('POST', '/voice/setup');
+  forgetEngine();
+}
+
+async function demoIdOf(callId: number): Promise<number | null> {
+  return (await db().query('SELECT demo_id FROM company_calls WHERE id = $1', [callId])).rows[0]?.demo_id || null;
+}
+
+/** What the demo's agents are told about the business (its training). */
+export async function demoTraining(callId: number): Promise<{ brief: string; agentName: string } | null> {
+  const id = await demoIdOf(callId);
+  if (!id) return null;
+  const d = await outside.crm('GET', `/demos/${id}`);
+  return { brief: String(d.brief || ''), agentName: String(d.agent_name || '') };
+}
+
+export async function trainDemo(callId: number, brief: string): Promise<boolean> {
+  const id = await demoIdOf(callId);
+  if (!id) return false;
+  await outside.crm('PUT', `/demos/${id}/train`, { brief: brief.slice(0, 6000) });
+  return true;
+}
+
+/** A one-click link into the demo's own dashboard, for the admin to look at it. */
+export async function openDemo(callId: number): Promise<string | null> {
+  const id = await demoIdOf(callId);
+  if (!id) return null;
+  return String((await outside.crm('POST', `/demos/${id}/open`)).link || '') || null;
+}
+
 export async function saveCrm(input: { url?: string; key?: string }): Promise<void> {
+  forgetEngine();
   if (input.url !== undefined) await db().query('UPDATE call_settings SET crm_url = $1, updated_at = now() WHERE id = 1', [input.url.replace(/\/+$/, '')]);
   if (input.key) {
     await db().query(
@@ -1007,7 +1072,7 @@ const demoNote = (callId: number, text: string, failed = true) =>
  * Step 1. The company asked for a demo on the phone: its own workspace is made in the CRM (trained with what we
  * know, its website read there). Nothing is emailed: it waits for the admin's OK. force: made again (new password).
  */
-export async function makeDemo(callId: number, force = false): Promise<string | null> {
+export async function makeDemo(callId: number, force = false, now: Date = new Date()): Promise<string | null> {
   const call = (await db().query('SELECT * FROM company_calls WHERE id = $1', [callId])).rows[0];
   if (!call || !call.company_id) return null;
   if (call.demo_state && !force) return call.demo_note;
@@ -1025,16 +1090,21 @@ export async function makeDemo(callId: number, force = false): Promise<string | 
       agent_name: s.agentName, brief: demoBrief(row, call, s.agentName),
     });
   } catch (err) {
-    return demoNote(callId, `Not sent: ${(err instanceof Error ? err.message : 'the demo CRM did not answer').slice(0, 200)}`);
+    return demoNote(callId, `Not sent: ${(err instanceof Error ? err.message : 'the demo engine did not answer').slice(0, 200)}`);
   }
-  if (!made?.link || !made?.password) return demoNote(callId, 'Not sent: the demo CRM gave no login.');
+  if (!made?.link || !made?.password) return demoNote(callId, 'Not sent: the demo engine gave no login.');
   const data: DemoData = { link: made.link, login: made.login || '', email: made.email || to, password: made.password, page: made.page || '', days: Number(made.days) || 30,
     learned: !!made.site && !made.site.error };
   const note = 'Made. Waiting for your OK before it is emailed.';
   await db().query(
-    `UPDATE company_calls SET demo_state = 'ready', demo_data = $2, demo_url = $3, demo_note = $4, demo_sent_at = NULL, demo_send_at = NULL, updated_at = now() WHERE id = $1`,
-    [callId, encryptSecret(JSON.stringify(data)), data.page.slice(0, 300), note]
+    `UPDATE company_calls SET demo_state = 'ready', demo_data = $2, demo_url = $3, demo_note = $4, demo_id = $5, demo_sent_at = NULL, demo_send_at = NULL, updated_at = now() WHERE id = $1`,
+    [callId, encryptSecret(JSON.stringify(data)), data.page.slice(0, 300), note, Number(made.id) || null]
   );
+  if (s.demoAuto) {
+    // "send by themselves" is on: no OK needed, it goes out at the company's own time
+    const ok = await approveDemo(callId, now);
+    return ok ? ok.note : note;
+  }
   await outside.tell(`Demo ready for your OK: ${row.name}`, `The demo for ${row.name} is made. Open Calls, look at the email, and approve it. It then goes out in the company's own daytime.`,
     { companyId: String(row.id), callId: String(callId) });
   return note;
@@ -1110,7 +1180,7 @@ export async function demoTick(now: Date = new Date()): Promise<number> {
     `SELECT id FROM company_calls WHERE company_id IS NOT NULL AND status = 'done' AND demo_state = '' AND demo_tries < 3
        AND (outcome = 'interested' OR info_sent_at IS NOT NULL) ORDER BY id LIMIT 3`
   );
-  for (const r of toMake.rows) await makeDemo(r.id);
+  for (const r of toMake.rows) await makeDemo(r.id, false, now);
   const due = await db().query(`SELECT * FROM company_calls WHERE demo_state = 'approved' AND demo_send_at <= $1::timestamptz AND demo_tries < 6 ORDER BY demo_send_at, id LIMIT 5`, [iso(now)]);
   let sent = 0;
   for (const call of due.rows) if (await sendDemo(call, now)) sent += 1;

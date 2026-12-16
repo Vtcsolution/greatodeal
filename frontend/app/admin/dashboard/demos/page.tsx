@@ -1,0 +1,169 @@
+'use client';
+
+import { useCallback, useEffect, useState } from 'react';
+import Link from 'next/link';
+import { Check, Loader2 } from 'lucide-react';
+import { callAgentApi } from '@/lib/api';
+import CallCard, { CallRow } from '../call-agent/CallCard';
+import { apiMessage, chip, errorBox, input, label, panel, plainButton, primaryButton } from '../find-companies/shared';
+
+interface Engine { ok: boolean; message: string; chat: boolean; voice: boolean; voiceKey: boolean; voicePublicKey: boolean; voiceAgents: number; voiceAgentsOf: number; demos: number }
+interface State { engine: Engine; demoAuto: boolean; demosWaiting: number; hasKey: boolean }
+
+const Dot = ({ on }: { on: boolean }) => (
+  <span className={`shrink-0 w-6 h-6 rounded-full flex items-center justify-center ${on ? 'bg-[#3d8547] text-white' : 'border border-[#e0b84a] text-[#e0b84a]'}`}>
+    {on ? <Check className="w-3.5 h-3.5" /> : '!'}
+  </span>
+);
+
+/**
+ * Demos: every company that said yes on the phone gets its own demo (its dashboard, its chat and voice assistant,
+ * trained with its details). Made here by itself; the email with the login is read and approved here too.
+ */
+export default function DemosPage() {
+  const [s, setS] = useState<State | null>(null);
+  const [data, setData] = useState<{ items: CallRow[]; total: number; pages: number } | null>(null);
+  const [only, setOnly] = useState<'any' | 'ready'>('any');
+  const [page, setPage] = useState(1);
+  const [chatKey, setChatKey] = useState('');
+  const [publicKey, setPublicKey] = useState('');
+  const [busy, setBusy] = useState('');
+  const [note, setNote] = useState('');
+  const [error, setError] = useState('');
+
+  const load = useCallback(async () => {
+    try {
+      const [state, list] = await Promise.all([callAgentApi.state(), callAgentApi.list({ show: 'done', demo: only, page })]);
+      setS(state.data.data);
+      setData(list.data.data);
+      setError('');
+    } catch (err) {
+      setError(apiMessage(err, 'Could not load the demos.'));
+    }
+  }, [only, page]);
+
+  useEffect(() => {
+    load();
+    const timer = setInterval(load, 30000);
+    return () => clearInterval(timer);
+  }, [load]);
+
+  const run = async (what: string, work: () => Promise<unknown>, done: string) => {
+    setBusy(what);
+    setError('');
+    setNote('');
+    try {
+      await work();
+      setNote(done);
+      await load();
+    } catch (err) {
+      setError(apiMessage(err, 'That did not work.'));
+    } finally {
+      setBusy('');
+    }
+  };
+  const spin = (what: string) => busy === what && <Loader2 className="w-4 h-4 animate-spin" />;
+  const e = s?.engine;
+
+  return (
+    <div className="max-w-[1550px] mx-auto px-4 py-6 sm:px-6 lg:px-8 lg:py-8 text-[#f6f4ee]">
+      <h1 className="text-xl font-medium">Demos</h1>
+      <p className="text-sm text-[#b3ae9f] mb-5">
+        A company that says yes on the phone gets its own demo, made here by itself: its dashboard, and an assistant that answers by chat and voice as that company,
+        trained with its details and its website. You read the email with the login, approve it, and it goes out in the company's own daytime.
+      </p>
+
+      {error && <div className={`${errorBox} mb-4`}>{error}</div>}
+      {note && <p className="mb-4 text-[16px] text-[#8fd18c]">{note}</p>}
+      {!s && !error && <p className="flex items-center gap-2 text-[#b3ae9f]"><Loader2 className="w-4 h-4 animate-spin" /> Loading</p>}
+
+      {e && (
+        <div className={`${panel} p-4 mb-6`}>
+          <p className="text-[18px] font-semibold mb-3">What makes the demos</p>
+          <div className="space-y-3 text-[16px] text-[#e2ded2]">
+            <div className="flex gap-3">
+              <Dot on={e.ok} />
+              <p>{e.ok ? `The demo maker is running. ${e.demos} ${e.demos === 1 ? 'demo' : 'demos'} made so far.` : `The demo maker is not answering: ${e.message || 'no answer'} It runs on the same server as this website; update it there, then reload this page.`}</p>
+            </div>
+            {e.ok && (
+              <>
+                <div className="flex gap-3">
+                  <Dot on={e.chat} />
+                  <div className="flex-1">
+                    <p>{e.chat ? 'Chat: the assistant in each demo can answer by chat and read the company\'s website.' : 'Chat is not ready. The assistant needs its AI key (Anthropic, console.anthropic.com, API keys). Type it once:'}</p>
+                    {!e.chat && (
+                      <div className="flex flex-wrap gap-2 mt-2">
+                        <input type="password" autoComplete="off" value={chatKey} onChange={ev => setChatKey(ev.target.value)} placeholder="Paste the AI key" className={`${input} max-w-[360px]`} />
+                        <button onClick={() => run('chat', async () => { await callAgentApi.saveEngine({ chatKey: chatKey.trim() }); setChatKey(''); }, 'Saved.')} disabled={!!busy || chatKey.trim().length < 20} className={primaryButton}>
+                          {spin('chat')} Save
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                </div>
+                <div className="flex gap-3">
+                  <Dot on={e.voice} />
+                  <div className="flex-1">
+                    <p>
+                      {e.voice
+                        ? 'Voice: a visitor can talk to the assistant in each demo.'
+                        : !s?.hasKey
+                          ? 'Voice is not ready. First add the voice key on the Call agent page (step 1).'
+                          : !e.voicePublicKey
+                            ? 'Voice is not ready. It uses the voice key you already saved, and needs one more: the public key from the same voice platform account (API Keys). Type it once:'
+                            : `Voice is not ready: the assistants are not made yet (${e.voiceAgents} of ${e.voiceAgentsOf}). Press the button once.`}
+                    </p>
+                    {!e.voice && s?.hasKey && (
+                      <div className="flex flex-wrap gap-2 mt-2">
+                        {!e.voicePublicKey && <input type="password" autoComplete="off" value={publicKey} onChange={ev => setPublicKey(ev.target.value)} placeholder="Paste the public key" className={`${input} max-w-[360px]`} />}
+                        <button
+                          onClick={() => run('voice', async () => { if (publicKey.trim()) await callAgentApi.saveEngine({ voicePublicKey: publicKey.trim() }); setPublicKey(''); await callAgentApi.setUpEngineVoice(); }, 'The voice assistants are ready.')}
+                          disabled={!!busy || (!e.voicePublicKey && publicKey.trim().length < 8)} className={primaryButton}>
+                          {spin('voice')} {busy === 'voice' ? 'Setting up (about a minute)' : 'Set up the voice'}
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                </div>
+                <div className="flex gap-3 items-start">
+                  <Dot on />
+                  <div className="flex-1">
+                    <p>
+                      {s?.demoAuto
+                        ? 'Emails go out by themselves: no OK from you. Each one waits only for the company\'s own daytime.'
+                        : 'Emails wait for your OK: you read each one below and approve it. It then goes out in the company\'s own daytime.'}
+                    </p>
+                    <button onClick={() => run('auto', () => callAgentApi.saveEngine({ auto: !s?.demoAuto }), 'Saved.')} disabled={!!busy} className={`${plainButton} mt-2`}>
+                      {spin('auto')} {s?.demoAuto ? 'Ask me first' : 'Send them by themselves, without asking me'}
+                    </button>
+                  </div>
+                </div>
+              </>
+            )}
+          </div>
+        </div>
+      )}
+
+      <div className="flex flex-wrap gap-2 mb-4">
+        <button onClick={() => { setOnly('any'); setPage(1); }} className={chip(only === 'any')}>All demos</button>
+        <button onClick={() => { setOnly('ready'); setPage(1); }} className={chip(only === 'ready')}>Waiting for your OK{s && s.demosWaiting > 0 ? ` (${s.demosWaiting})` : ''}</button>
+      </div>
+
+      {data && data.items.length === 0 && (
+        <div className={`${panel} p-4 text-[16px] text-[#e2ded2] space-y-2`}>
+          <p className="font-semibold">{only === 'ready' ? 'No demo is waiting for your OK.' : 'No demo is made yet.'}</p>
+          <p>A demo is made by itself within about 5 minutes after a company says yes on the phone. To make one now, open Calls, press Hot, and on the company's card press Make the demo.</p>
+          <Link href="/admin/dashboard/calls" className="inline-block font-semibold text-[#8fd18c] hover:underline">Open Calls</Link>
+        </div>
+      )}
+      {data && data.items.length > 0 && <ul className="space-y-3">{data.items.map(c => <CallCard key={c.id} call={c} />)}</ul>}
+      {data && data.pages > 1 && (
+        <div className="flex items-center gap-3 mt-4 text-[16px] text-[#b3ae9f]">
+          <button onClick={() => setPage(p => Math.max(1, p - 1))} disabled={page <= 1} className={plainButton}>Back</button>
+          <span>Page {page} of {data.pages}</span>
+          <button onClick={() => setPage(p => Math.min(data.pages, p + 1))} disabled={page >= data.pages} className={plainButton}>Next</button>
+        </div>
+      )}
+    </div>
+  );
+}

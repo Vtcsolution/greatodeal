@@ -2,7 +2,7 @@ import { NextFunction, Request, Response, Router } from 'express';
 import { db, pgConfigured } from '../config/pg';
 import { ensureFinderSchema } from '../db/finderSchema';
 import {
-  approveDemoEmail, callCompany, callHook, holdDemoEmail, previewDemo, callMe, cancelCall, getState, listCallable, listCalls, publicNumber, saveCrmLink, saveKeys, saveOptions, sendDemo, sendInfoEmail, setUpAgent, switchOn,
+  approveDemoEmail, callCompany, callHook, getTraining, holdDemoEmail, openDemoDashboard, previewDemo, saveEngine, saveTraining, setUpEngineVoice, callMe, cancelCall, getState, listCallable, listCalls, publicNumber, saveCrmLink, saveKeys, saveOptions, sendDemo, sendInfoEmail, setUpAgent, switchOn,
 } from '../controllers/callAgentController';
 import { adminAuth, requireFullAdmin } from '../middleware/adminAuth';
 
@@ -31,6 +31,8 @@ router.use(async (_req: Request, res: Response, next: NextFunction) => {
 router.get('/', getState);
 router.put('/keys', saveKeys);
 router.put('/crm', saveCrmLink);
+router.put('/engine', saveEngine);
+router.post('/engine/voice', setUpEngineVoice);
 router.put('/switch', switchOn);
 router.put('/options', saveOptions);
 router.post('/setup', setUpAgent);
@@ -44,5 +46,8 @@ router.post('/:id/demo', sendDemo);
 router.get('/:id/demo', previewDemo);
 router.post('/:id/demo/approve', approveDemoEmail);
 router.post('/:id/demo/hold', holdDemoEmail);
+router.get('/:id/demo/train', getTraining);
+router.put('/:id/demo/train', saveTraining);
+router.post('/:id/demo/open', openDemoDashboard);
 
 export default router;

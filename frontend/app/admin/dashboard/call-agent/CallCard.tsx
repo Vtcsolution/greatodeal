@@ -31,6 +31,7 @@ export interface CallRow {
   demoNote?: string;
   demoUrl?: string;
   demoState?: string;
+  hasDemo?: boolean;
   demoSendAt?: string | null;
   demoLocal?: string;
   leadScore: number | null;
@@ -78,10 +79,27 @@ export default function CallCard({ call }: { call: CallRow }) {
       setSending(false);
     }
   };
-  const [demo, setDemo] = useState<{ demoNote: string; demoUrl: string; demoState: string; demoSendAt: string | null; demoLocal: string } | null>(null);
+  const [demo, setDemo] = useState<{ demoNote: string; demoUrl: string; demoState: string; demoSendAt: string | null; demoLocal: string; hasDemo?: boolean } | null>(null);
   const [making, setMaking] = useState('');
   const [preview, setPreview] = useState<{ to: string; subject: string; text: string } | null>(null);
-  const d = demo || { demoNote: call.demoNote || '', demoUrl: call.demoUrl || '', demoState: call.demoState || '', demoSendAt: call.demoSendAt || null, demoLocal: call.demoLocal || '' };
+  const [brief, setBrief] = useState<string | null>(null);
+  const [trainNote, setTrainNote] = useState('');
+  const training = async (what: 'load' | 'save' | 'open') => {
+    setMaking(what);
+    setTrainNote('');
+    try {
+      if (what === 'load') setBrief((await callAgentApi.demoTraining(String(call.id))).data.data.brief);
+      else if (what === 'save') {
+        await callAgentApi.saveDemoTraining(String(call.id), brief || '');
+        setTrainNote('Saved. The assistant uses it from the next message and the next call.');
+      } else window.open((await callAgentApi.openDemo(String(call.id))).data.data.link, '_blank', 'noopener');
+    } catch (err: any) {
+      setTrainNote(err?.response?.data?.message || 'That did not work. Try again.');
+    } finally {
+      setMaking('');
+    }
+  };
+  const d = demo || { demoNote: call.demoNote || '', demoUrl: call.demoUrl || '', demoState: call.demoState || '', demoSendAt: call.demoSendAt || null, demoLocal: call.demoLocal || '', hasDemo: !!call.hasDemo };
   const demoStep = async (what: string, work: () => Promise<any>) => {
     setMaking(what);
     try {
@@ -143,8 +161,24 @@ export default function CallCard({ call }: { call: CallRow }) {
           <p className={`text-[16px] font-medium ${d.demoState === 'sent' ? 'text-[#8fd18c]' : d.demoNote.startsWith('Not sent') ? 'text-[#e0705f]' : 'text-[#e0b84a]'}`}>
             Demo: {d.demoNote}
             {d.demoState === 'approved' && d.demoLocal && <> Their time: {d.demoLocal}. Your time: {when(d.demoSendAt)}.</>}
-            {d.demoUrl && <> · <a href={d.demoUrl} target="_blank" rel="noreferrer" className="underline">see their page</a></>}
           </p>
+          {d.hasDemo && (
+            <div className="flex flex-wrap gap-2 mt-2">
+              {d.demoUrl && <a href={d.demoUrl} target="_blank" rel="noreferrer" className={plainButton}>Their page: chat and voice</a>}
+              <button onClick={() => training('open')} disabled={!!making} className={plainButton}>{making === 'open' ? 'Opening...' : 'Their dashboard'}</button>
+              <button onClick={() => (brief === null ? training('load') : setBrief(null))} disabled={!!making} className={plainButton}>
+                {making === 'load' ? 'Loading...' : brief === null ? 'Training: what the assistant knows' : 'Hide the training'}
+              </button>
+            </div>
+          )}
+          {brief !== null && (
+            <div className="mt-3">
+              <textarea value={brief} onChange={e => setBrief(e.target.value)} rows={8} maxLength={6000}
+                className="w-full rounded-lg border border-[#3a372f] bg-[#1c1b17] p-3 text-[15px] text-[#f6f4ee]" />
+              <button onClick={() => training('save')} disabled={!!making} className={`${plainButton} mt-2`}>{making === 'save' ? 'Saving...' : 'Save the training'}</button>
+            </div>
+          )}
+          {trainNote && <p className="mt-2 text-[15px] text-[#e2ded2]">{trainNote}</p>}
           {(d.demoState === 'ready' || d.demoState === 'approved' || d.demoState === 'held') && (
             <div className="flex flex-wrap gap-2 mt-2">
               <button onClick={() => (preview ? setPreview(null) : demoStep('preview', () => callAgentApi.demoPreview(String(call.id))))} disabled={!!making} className={plainButton}>
