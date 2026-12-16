@@ -1,6 +1,7 @@
 'use client';
 
 import { useState } from 'react';
+import { callAgentApi } from '@/lib/api';
 import { plainButton, when } from '../find-companies/shared';
 
 export interface CallRow {
@@ -58,6 +59,20 @@ export const length = (seconds: number) => (seconds >= 60 ? `${Math.floor(second
 /** One finished call: how it went, what was said, the recording and the words. */
 export default function CallCard({ call }: { call: CallRow }) {
   const [open, setOpen] = useState(true);
+  const [sentNote, setSentNote] = useState('');
+  const [sending, setSending] = useState(false);
+  const infoNote = sentNote || call.infoNote;
+  const sendAgain = async () => {
+    setSending(true);
+    try {
+      const res = await callAgentApi.sendInfo(String(call.id));
+      setSentNote(res.data.data.infoNote || '');
+    } catch {
+      setSentNote('Not sent: could not reach the server. Try again.');
+    } finally {
+      setSending(false);
+    }
+  };
   const o = OUTCOME_LABELS[call.status === 'failed' ? 'failed' : call.outcome || 'unknown'] || OUTCOME_LABELS.unknown;
   const fact = (label: string, value: string, wide = false) =>
     value ? <div className={wide ? 'sm:col-span-2' : ''}><span className="text-[#b3ae9f]">{label}: </span><span className="text-[#f6f4ee]">{value}</span></div> : null;
@@ -94,7 +109,10 @@ export default function CallCard({ call }: { call: CallRow }) {
         {fact('Call back', call.callbackTime)}
         {fact('Next', call.nextStep, true)}
       </div>
-      {call.infoNote && <p className={`mt-2 text-[16px] font-medium ${call.infoNote.startsWith('Sent') ? 'text-[#8fd18c]' : 'text-[#e0705f]'}`}>Email after the call: {call.infoNote}</p>}
+      {infoNote && <p className={`mt-2 text-[16px] font-medium ${infoNote.startsWith('Sent') ? 'text-[#8fd18c]' : 'text-[#e0705f]'}`}>Email after the call: {infoNote}</p>}
+      {infoNote.startsWith('Not sent') && (
+        <button onClick={sendAgain} disabled={sending} className={`${plainButton} mt-2`}>{sending ? 'Sending...' : 'Send the email again'}</button>
+      )}
       {(call.transcript || call.recordingUrl) && (
         <div className="mt-3">
           {call.recordingUrl && <audio controls preload="none" src={call.recordingUrl} className="mb-3 w-full" />}

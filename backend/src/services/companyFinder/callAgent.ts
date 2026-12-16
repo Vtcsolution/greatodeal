@@ -865,6 +865,16 @@ export async function sendInfo(callId: number, row: any, call: { contactEmail: s
   return true;
 }
 
+/** The email after a call did not go out: an admin sends it again. Gives back what happened (the call's note). */
+export async function sendInfoAgain(callId: number): Promise<string | null> {
+  const call = (await db().query('SELECT id, company_id, contact_email, contact_name FROM company_calls WHERE id = $1', [callId])).rows[0];
+  if (!call || !call.company_id) return null;
+  const row = (await db().query('SELECT * FROM companies WHERE id = $1', [call.company_id])).rows[0];
+  if (!row) return null;
+  await sendInfo(callId, row, { contactEmail: call.contact_email || '', contactName: call.contact_name || '' });
+  return (await db().query('SELECT info_note FROM company_calls WHERE id = $1', [callId])).rows[0]?.info_note || '';
+}
+
 const at = (ms: unknown): string | null => (ms ? new Date(Number(ms)).toISOString() : null);
 
 /** Fills the row from what the voice platform says about the call. final: the summary is in. */

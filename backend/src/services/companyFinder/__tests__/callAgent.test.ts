@@ -215,6 +215,15 @@ test('AI call agent', async (t) => {
     assert.equal((await callByHand(id, 'now', TUESDAY)).error, 'Already interested');
     assert.equal(await deleteCompanyRow(String(id)), false, 'a company that was phoned is never deleted');
     assert.equal(await hook({ event: 'call_ended', call: { call_id: 'someone-elses-call' } }), false);
+
+    // the mail server refused it: the admin sends it again from the call's card, and it goes once
+    const { sendInfoAgain } = require('../callAgent');
+    await db.query(`UPDATE company_calls SET info_sent_at = NULL, info_note = 'Not sent: the mail server said no' WHERE id = $1`, [made.callId]);
+    assert.equal(await sendInfoAgain(made.callId), 'Sent to emma@bright.example');
+    assert.equal(await sendInfoAgain(made.callId), 'Sent to emma@bright.example');
+    assert.equal(mails.length, 2);
+    mails.pop();
+    assert.equal(await sendInfoAgain(999999), null);
   });
 
   await t.test('nobody picks up: tried again another day; "do not call" ends it for good', async () => {

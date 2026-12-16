@@ -3,7 +3,7 @@ import { db, iso, pgConfigured } from '../config/pg';
 import { ensureFinderSchema } from '../db/finderSchema';
 import {
   askAboutStuck, blocked, callable, callByHand, CallError, cleanNumber, countryList, daysOf, e164, getCallSettings, hook, HOOK_URL, hoursOf, hoursText, isSetUp,
-  isWarm, leadTemp, missingWords, nextTime, OUTCOMES, parseHours, queueReady, retime, saveCallSettings, saveVoiceKey, setup, signatureOk, takeBack, testCall, voiceKey,
+  isWarm, leadTemp, missingWords, nextTime, OUTCOMES, parseHours, queueReady, retime, saveCallSettings, saveVoiceKey, sendInfoAgain, setup, signatureOk, takeBack, testCall, voiceKey,
 } from '../services/companyFinder/callAgent';
 import { timeZoneFor } from '../services/companyFinder/country';
 import { fromRow, isId } from '../services/companyFinder/pgStore';
@@ -227,6 +227,18 @@ export const callCompany = async (req: Request, res: Response): Promise<void> =>
   } catch (error) {
     logError('callCompany', error);
     fail(res, 500, 'Could not start the call.');
+  }
+};
+
+export const sendInfoEmail = async (req: Request, res: Response): Promise<void> => {
+  try {
+    if (!isId(req.params.id)) return fail(res, 404, 'Call not found.');
+    const note = await sendInfoAgain(Number(req.params.id));
+    if (note === null) return fail(res, 404, 'Call not found.');
+    res.json({ success: true, data: { infoNote: note } });
+  } catch (error) {
+    logError('sendInfoEmail', error);
+    fail(res, 500, 'Could not send the email.');
   }
 };
 
