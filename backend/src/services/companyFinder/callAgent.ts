@@ -1001,29 +1001,23 @@ export async function sendInfoAgain(callId: number): Promise<string | null> {
 
 /* ---------- the demo: made in the CRM, its login emailed ---------- */
 
-export const DEMO_SUBJECT = '{company}: your demo is ready';
+export const DEMO_SUBJECT = 'Your {company} AI assistant is live. Talk to it';
 export const DEMO_BODY = [
   'Hi {who},',
   '',
-  'Your demo is ready. It is made for {company}: the assistant already answers as your business{learned}.',
+  'As promised on our call, we built an AI assistant for {company}. It already answers as your business{learned}.',
   '',
-  'Open it with one click, no password needed:',
-  '{link}',
+  'Talk to it, by voice or chat: {page}',
+  'Your dashboard, one click: {link}',
   '',
-  'Or sign in here: {login}',
+  'Sign-in, if asked: {login}',
   'Email: {loginEmail}',
   'Password: {password}',
   '',
-  'What to try:',
-  '- Talk to the assistant as a customer would, by voice or chat: {page}',
-  '- In the dashboard, see how every call and message becomes a lead with a summary.',
-  '- See the bookings and the reminders it sends.',
-  '',
-  'The demo stays open for {days} days. Reply to this email with any question, or with a good time for a short call.',
+  'It is yours for {days} days. Reply here and I will walk you through it in 10 minutes.',
   '',
   '{agent}',
   'Greatodeal',
-  'https://greatodeal.com',
 ].join('\n');
 
 /** What the demo's agents are told about this business: who it is, what was said on the phone, what its website lacks. */

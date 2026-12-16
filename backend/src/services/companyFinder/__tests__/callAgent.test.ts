@@ -345,7 +345,7 @@ test('AI call agent', async (t) => {
     // the admin reads the email first
     const preview = await demoPreview(call.id);
     assert.equal(preview.to, 'emma@bright.example');
-    assert.equal(preview.subject, 'Bright: your demo is ready');
+    assert.equal(preview.subject, 'Your Bright AI assistant is live. Talk to it');
     for (const piece of ['Hi Emma,', 'https://crm.example/go/token1', 'Email: emma@bright.example', 'Password: pass-word-1', 'it has read your website', 'Unsubscribe']) {
       assert.ok(preview.text.includes(piece), piece);
     }
