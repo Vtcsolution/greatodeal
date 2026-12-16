@@ -176,6 +176,24 @@ export const sendContactEmail = async (data: {
   });
 };
 
+/**
+ * A plain email with no signature block and no tracking of its own, sent
+ * through the same mailbox and transporter as everything else. Used by "Find
+ * companies", which builds its own short text, footer and tracking.
+ */
+export const sendPlainEmail = async (options: {
+  to: string;
+  subject: string;
+  html: string;
+  text?: string;
+  headers?: Record<string, string>;
+  inReplyTo?: string;
+  from?: MailboxKey;
+}): Promise<string | undefined> => {
+  const { from, inReplyTo, ...mail } = options;
+  return sendMail(inReplyTo ? { ...mail, inReplyTo: `<${inReplyTo}>`, references: `<${inReplyTo}>` } : mail, from);
+};
+
 export const sendReplyEmail = async (to: string, subject: string, htmlContent: string, from?: MailboxKey): Promise<void> => {
   await sendMail({ to, subject, html: htmlContent }, from);
 };

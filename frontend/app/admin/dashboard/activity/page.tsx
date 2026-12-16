@@ -1,6 +1,7 @@
 'use client';
 
 import { useState, useMemo } from 'react';
+import Link from 'next/link';
 import { useNotifications } from '@/context/NotificationContext';
 import type { NotificationType } from '@/types';
 import { UserPlus, MailOpen, Reply, Send, Inbox, Bell, Circle } from 'lucide-react';
@@ -68,8 +69,8 @@ export default function ActivityPage() {
         {filtered.map(n => {
           const Icon = ICONS[n.type] || Bell;
           return (
-            <button key={n._id} onClick={() => !n.read && markRead(n._id)}
-              className={`w-full text-left p-4 sm:p-5 flex gap-4 hover:bg-white/[0.03] transition-colors ${!n.read ? 'bg-[#6EE7B7]/[0.03]' : ''}`}>
+            <div key={n._id} onClick={() => !n.read && markRead(n._id)}
+              className={`w-full text-left p-4 sm:p-5 flex gap-4 hover:bg-white/[0.03] transition-colors cursor-pointer ${!n.read ? 'bg-[#6EE7B7]/[0.03]' : ''}`}>
               <div className="shrink-0 w-10 h-10 rounded-xl bg-[#6EE7B7]/10 flex items-center justify-center text-[#6EE7B7]">
                 <Icon className="w-5 h-5" />
               </div>
@@ -80,8 +81,13 @@ export default function ActivityPage() {
                 </div>
                 <p className="text-sm text-white/50 mt-1">{n.message}</p>
                 <span className="text-xs text-white/30 mt-2 block">{fullTime(n.createdAt)}</span>
+                {n.contactId && (
+                  <Link href={`/admin/dashboard/emails?contactId=${n.contactId}`} className="inline-block mt-2 text-xs font-semibold text-[#6EE7B7] hover:underline">
+                    View lead details (email, phone, message) →
+                  </Link>
+                )}
               </div>
-            </button>
+            </div>
           );
         })}
       </div>

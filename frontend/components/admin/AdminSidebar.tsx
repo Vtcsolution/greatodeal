@@ -3,7 +3,7 @@
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useAdmin } from '@/context/AdminContext';
-import { LayoutDashboard, FileText, PlusCircle, MessageSquare, Mail, User, LogOut, X, BarChart3, Zap, Inbox, Activity, Search, Briefcase, Image as ImageIcon, Tag, Linkedin, Users, Shield, UserCog, PenSquare } from 'lucide-react';
+import { LayoutDashboard, FileText, PlusCircle, MessageSquare, User, LogOut, X, BarChart3, Zap, Inbox, Activity, Briefcase, Image as ImageIcon, Tag, Linkedin, Users, Shield, UserCog, PenSquare, Building2, MailCheck, UserPlus, PhoneCall, PhoneIncoming } from 'lucide-react';
 
 // operatorVisible: shown to restricted "operator" accounts. Everything else (blog, Work,
 // Pricing, Analytics, Team) is full-admin only — the backend enforces this
@@ -31,12 +31,20 @@ export const navGroups = [
     items: [
       { href: '/admin/dashboard/linkedin', icon: Linkedin, label: 'LinkedIn Assistant', operatorVisible: true },
       { href: '/admin/dashboard/chats', icon: MessageSquare, label: 'AI Chats', operatorVisible: true },
-      { href: '/admin/dashboard/emails', icon: Mail, label: 'Leads / Emails', operatorVisible: true },
-      { href: '/admin/dashboard/lead-finder', icon: Search, label: 'Lead Finder', operatorVisible: true },
+      { href: '/admin/dashboard/emails', icon: UserPlus, label: 'Website Leads', operatorVisible: true },
+      { href: '/admin/dashboard/find-companies', icon: Building2, label: 'Find Companies', operatorVisible: false },
+      { href: '/admin/dashboard/emailed-companies', icon: MailCheck, label: 'Emailed Companies', operatorVisible: false },
       { href: '/admin/dashboard/followups', icon: Zap, label: 'Follow-Up Automation', operatorVisible: true },
       { href: '/admin/dashboard/projects', icon: Briefcase, label: 'Projects', operatorVisible: true },
       { href: '/admin/dashboard/mailbox', icon: Inbox, label: 'Mailbox', operatorVisible: true },
       { href: '/admin/dashboard/activity', icon: Activity, label: 'Live Activity', operatorVisible: true },
+    ],
+  },
+  {
+    label: 'AI call agent',
+    items: [
+      { href: '/admin/dashboard/call-agent', icon: PhoneCall, label: 'Call agent', operatorVisible: false },
+      { href: '/admin/dashboard/calls', icon: PhoneIncoming, label: 'Calls', operatorVisible: false },
     ],
   },
   {
@@ -77,7 +85,7 @@ export default function AdminSidebar({ open, onClose }: AdminSidebarProps) {
       )}
 
       <aside className={`
-        fixed top-0 left-0 z-50 h-full w-72 bg-[#141414] border-r border-white/[0.07] flex flex-col
+        fixed top-0 left-0 z-50 h-full w-72 bg-[#1b1a16] border-r border-white/[0.07] flex flex-col
         transition-transform duration-300 ease-in-out
         lg:sticky lg:top-0 lg:translate-x-0 lg:z-auto lg:h-screen
         ${open ? 'translate-x-0' : '-translate-x-full'}
@@ -103,7 +111,7 @@ export default function AdminSidebar({ open, onClose }: AdminSidebarProps) {
         <nav className="flex-1 px-3 py-4 space-y-5 overflow-y-auto">
           {groups.map(group => (
             <div key={group.label}>
-              <div className="px-3 mb-1.5 text-[10px] font-bold uppercase tracking-wider text-white/25">{group.label}</div>
+              <div className="px-3 mb-1.5 text-xs font-bold uppercase tracking-wider text-white/50">{group.label}</div>
               <div className="space-y-0.5">
                 {group.items.map(({ href, icon: Icon, label }) => {
                   const active = pathname === href;
@@ -111,11 +119,10 @@ export default function AdminSidebar({ open, onClose }: AdminSidebarProps) {
                     <Link key={href} href={href} onClick={onClose}
                       className={`relative flex items-center gap-3 pl-3.5 pr-3 py-2.5 rounded-xl text-sm font-medium transition-all
                         ${active
-                          ? 'bg-[#6EE7B7]/10 text-white'
-                          : 'text-white/55 hover:bg-white/[0.04] hover:text-white/85'
+                          ? 'bg-[#3d8547] text-white'
+                          : 'text-white/80 hover:bg-white/[0.04] hover:text-white'
                         }`}>
-                      {active && <span className="absolute left-0 top-1/2 -translate-y-1/2 w-[3px] h-5 rounded-full bg-[#6EE7B7]" />}
-                      <span className={`shrink-0 w-7 h-7 rounded-lg flex items-center justify-center transition-colors ${active ? 'bg-[#6EE7B7]/15 text-[#6EE7B7]' : 'bg-white/[0.04] text-white/40 group-hover:text-white/70'}`}>
+                      <span className={`shrink-0 w-7 h-7 rounded-lg flex items-center justify-center transition-colors ${active ? 'text-white' : 'bg-white/[0.04] text-white/40 group-hover:text-white/70'}`}>
                         <Icon className="w-4 h-4" />
                       </span>
                       <span className="truncate">{label}</span>

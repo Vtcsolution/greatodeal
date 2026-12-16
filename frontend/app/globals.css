@@ -33,6 +33,14 @@ html {
   html { font-size: 18px; }
 }
 
+/* The admin panel: bigger text on a desktop screen. */
+@media (min-width: 1024px) {
+  html:has(.admin-root) { font-size: 19px; }
+}
+@media (min-width: 1536px) {
+  html:has(.admin-root) { font-size: 21px; }
+}
+
 body {
   background: var(--brand-dark);
   color: var(--brand-text);

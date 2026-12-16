@@ -28,6 +28,10 @@ import portfolioRoutes from './routes/portfolioRoutes';
 import pricingRoutes from './routes/pricingRoutes';
 import linkedinRoutes from './routes/linkedinRoutes';
 import pageContentRoutes from './routes/pageContentRoutes';
+import companyFinderRoutes from './routes/companyFinderRoutes';
+import companyMailRoutes from './routes/companyMailRoutes';
+import callAgentRoutes, { callHookRouter } from './routes/callAgentRoutes';
+import { startCompanyFinderWorkers } from './services/companyFinder/workers';
 import { initSocket } from './utils/socket';
 import { startFollowUpCron } from './services/followUpEngine';
 import { startImapPolling } from './services/imapService';
@@ -42,6 +46,8 @@ connectDB().then(() => ensureBlogSlugs()).catch(err => console.error('ensureBlog
 
 app.use(helmet({ crossOriginResourcePolicy: { policy: 'cross-origin' } }));
 app.use(cors({ origin: process.env.CLIENT_URL || 'http://localhost:3000', credentials: true }));
+// The voice platform's messages about calls: signed, so they are read as raw bytes, before the JSON reader and the rate limit.
+app.use('/api/calls/hook', express.raw({ type: '*/*', limit: '5mb' }), callHookRouter);
 app.use(express.json({ limit: '10mb' }));
 app.use(express.urlencoded({ extended: true, limit: '10mb' }));
 
@@ -67,6 +73,9 @@ app.use('/api/portfolio', portfolioRoutes);
 app.use('/api/pricing', pricingRoutes);
 app.use('/api/linkedin', linkedinRoutes);
 app.use('/api/page-content', pageContentRoutes);
+app.use('/api/companies', companyFinderRoutes);
+app.use('/api/company-mail', companyMailRoutes);
+app.use('/api/calls', callAgentRoutes);
 
 app.get('/api/health', (_req, res) => res.json({ status: 'OK', message: 'Greatodeal API running' }));
 
@@ -88,6 +97,7 @@ const server = httpServer.listen(PORT, () => {
   console.log(`🚀 Greatodeal Backend API running on port ${PORT}`);
   startFollowUpCron();
   startImapPolling();
+  startCompanyFinderWorkers();
 });
 
 server.on('error', (err: NodeJS.ErrnoException) => {
