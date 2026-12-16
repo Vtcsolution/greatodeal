@@ -254,6 +254,16 @@ const MIGRATIONS: Array<{ id: string; statements: string[] }> = [
       `ALTER TABLE company_calls ADD COLUMN demo_tries INTEGER NOT NULL DEFAULT 0`,
     ],
   },
+  {
+    // A demo waits for the admin's OK ('ready'), then for the company's own daytime ('approved'), then it is 'sent'.
+    // Until then its login is kept encrypted in demo_data.
+    id: '007_demo_approval',
+    statements: [
+      `ALTER TABLE company_calls ADD COLUMN demo_state TEXT NOT NULL DEFAULT ''`,
+      `ALTER TABLE company_calls ADD COLUMN demo_send_at TIMESTAMPTZ`,
+      `ALTER TABLE company_calls ADD COLUMN demo_data TEXT NOT NULL DEFAULT ''`,
+    ],
+  },
 ];
 
 let ready: Promise<void> | null = null;

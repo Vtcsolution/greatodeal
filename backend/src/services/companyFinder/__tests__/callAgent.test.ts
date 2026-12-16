@@ -286,8 +286,8 @@ test('AI call agent', async (t) => {
     assert.deepEqual(told.slice(1), ['Phone call from a business']);
   });
 
-  await t.test('a yes on the phone gets its own demo from the CRM, with the login by email, once', async () => {
-    const { crmReady, demoTick, makeDemo, saveCrm } = require('../callAgent');
+  await t.test('a yes on the phone: the demo is made, waits for the OK, and its login goes out in their daytime', async () => {
+    const { approveDemo, crmReady, demoPreview, demoTick, holdDemo, makeDemo, saveCrm } = require('../callAgent');
     const asked: any[] = [];
     let n = 0;
     (outside as any).crm = async (method: string, path: string, body?: any) => {
@@ -295,42 +295,71 @@ test('AI call agent', async (t) => {
       n += 1;
       return { ok: true, link: `https://crm.example/go/token${n}`, login: 'https://crm.example/login', page: 'https://crm.example/c/bright', email: body.email, password: `pass-word-${n}`, days: 30, site: { items: 4 } };
     };
-    assert.equal(await demoTick(), 0, 'not connected: nothing is made');
+    assert.equal(await demoTick(TUESDAY), 0, 'not connected: nothing is made');
     assert.equal(asked.length, 0);
     await saveCrm({ url: 'https://crm.example/', key: 'a-long-shared-key-for-tests-1234567890' });
     assert.equal(await crmReady(), true);
+    const state = async () => one(`SELECT * FROM company_calls WHERE outcome = 'interested' AND company_id IS NOT NULL`);
 
+    // made by itself, but nothing is emailed before the admin says yes
     const before = mails.length;
-    assert.equal(await demoTick(), 1);
+    assert.equal(await demoTick(TUESDAY), 0);
     assert.equal(asked.length, 1);
     assert.equal(asked[0].path, '/demo');
     assert.equal(asked[0].body.email, 'emma@bright.example');
     assert.equal(asked[0].body.name, 'Bright');
     assert.ok(asked[0].body.brief.includes('The owner wants the details.') && asked[0].body.brief.includes('no live chat'));
-    const mail = mails[mails.length - 1];
-    assert.equal(mails.length, before + 1);
-    assert.equal(mail.to, 'emma@bright.example');
-    assert.equal(mail.subject, 'Bright: your demo is ready');
-    for (const piece of ['Hi Emma,', 'https://crm.example/go/token1', 'Email: emma@bright.example', 'Password: pass-word-1', 'it has read your website', 'Unsubscribe']) {
-      assert.ok(mail.text.includes(piece), piece);
-    }
-    assert.ok(!/\{[a-zA-Z]+\}/.test(mail.text), 'no empty slot left in the email');
-    const call = await one(`SELECT * FROM company_calls WHERE outcome = 'interested' AND company_id IS NOT NULL`);
-    assert.equal(call.demo_note, 'Sent to emma@bright.example');
+    let call = await state();
+    assert.equal(call.demo_state, 'ready');
     assert.equal(call.demo_url, 'https://crm.example/c/bright');
-    assert.ok(told.includes('Demo sent: Bright'));
-    assert.equal(await demoTick(), 0, 'once only');
-    assert.equal(mails.length, before + 1);
+    assert.ok(!call.demo_data.includes('pass-word-1'), 'the login is kept encrypted');
+    assert.ok(told.includes('Demo ready for your OK: Bright'));
+    await demoTick(TUESDAY);
+    assert.equal(asked.length, 1, 'made once');
+    assert.equal(mails.length, before);
 
-    // asked again by hand: a new password is made and sent
-    assert.equal(await makeDemo(call.id, true), 'Sent to emma@bright.example');
-    assert.ok(mails[mails.length - 1].text.includes('Password: pass-word-2'));
+    // the admin reads the email first
+    const preview = await demoPreview(call.id);
+    assert.equal(preview.to, 'emma@bright.example');
+    assert.equal(preview.subject, 'Bright: your demo is ready');
+    for (const piece of ['Hi Emma,', 'https://crm.example/go/token1', 'Email: emma@bright.example', 'Password: pass-word-1', 'it has read your website', 'Unsubscribe']) {
+      assert.ok(preview.text.includes(piece), piece);
+    }
+    assert.ok(!/\{[a-zA-Z]+\}/.test(preview.text), 'no empty slot left in the email');
+
+    // approved on a Sunday: it waits for the company's own calling hours
+    const ok = await approveDemo(call.id, SUNDAY);
+    assert.ok(new Date(ok.sendAt).getTime() > SUNDAY.getTime());
+    assert.equal(await demoTick(SUNDAY), 0);
+    assert.equal(mails.length, before);
+    // "do not send" stops it; approved again inside their hours, it goes at once
+    assert.equal(await holdDemo(call.id), 'Not sent: you chose not to send it.');
+    assert.equal(await demoTick(TUESDAY), 0);
+    assert.equal(new Date((await approveDemo(call.id, TUESDAY)).sendAt).getTime(), TUESDAY.getTime());
+    assert.equal(await demoTick(TUESDAY), 1);
+    assert.equal(mails.length, before + 1);
+    assert.equal(mails[mails.length - 1].to, 'emma@bright.example');
+    assert.ok(mails[mails.length - 1].text.includes('Password: pass-word-1'));
+    call = await state();
+    assert.equal(call.demo_state, 'sent');
+    assert.equal(call.demo_note, 'Sent to emma@bright.example');
+    assert.equal(call.demo_data, '', 'the login is forgotten once it is sent');
+    assert.ok(told.includes('Demo sent: Bright'));
+    assert.equal(await demoTick(TUESDAY), 0, 'once only');
+    assert.equal(await demoPreview(call.id), null);
+    assert.equal(await approveDemo(call.id, TUESDAY), null);
+
+    // made again by hand: a new password, and it waits for the OK again
+    await makeDemo(call.id, true);
+    assert.equal((await state()).demo_state, 'ready');
+    assert.ok((await demoPreview(call.id)).text.includes('Password: pass-word-2'));
+    assert.equal(mails.length, before + 1);
 
     // the CRM is down: the reason is kept, and it is tried three times at most
-    await db.query(`UPDATE company_calls SET demo_sent_at = NULL, demo_note = '', demo_tries = 0 WHERE id = $1`, [call.id]);
+    await db.query(`UPDATE company_calls SET demo_state = '', demo_data = '', demo_note = '', demo_tries = 0 WHERE id = $1`, [call.id]);
     (outside as any).crm = async () => { throw new Error('The demo CRM did not answer.'); };
-    for (let i = 0; i < 5; i++) await demoTick();
-    const failed = await one('SELECT demo_note, demo_tries FROM company_calls WHERE id = $1', [call.id]);
+    for (let i = 0; i < 5; i++) await demoTick(TUESDAY);
+    const failed = await state();
     assert.equal(failed.demo_note, 'Not sent: The demo CRM did not answer.');
     assert.equal(failed.demo_tries, 3);
   });

@@ -9,6 +9,7 @@ import type { CallRow } from './CallCard';
 import { apiMessage, chip, clock, errorBox, input, label, panel, plainButton, primaryButton } from '../find-companies/shared';
 
 interface State {
+  demosWaiting: number;
   crmUrl: string;
   crmHasKey: boolean;
   crmReady: boolean;
@@ -181,6 +182,11 @@ export default function CallAgentPage() {
           See all calls <ArrowRight className="w-4 h-4" />
         </Link>
       </div>
+      {s.demosWaiting > 0 && (
+        <Link href="/admin/dashboard/calls" className="block mb-4 rounded-xl border border-[#e0b84a] bg-[#141410] p-3 text-[16px] text-[#e0b84a] hover:underline">
+          {s.demosWaiting} {s.demosWaiting === 1 ? 'demo is' : 'demos are'} made and waiting for your OK. Open Calls, press "Demos waiting for your OK", read the email and approve it.
+        </Link>
+      )}
 
       {error && <div className={`${errorBox} mb-4`}>{error}</div>}
       {note && <div className="mb-4 px-3.5 py-3 bg-[#3d8547]/10 border border-[#3d8547]/40 rounded-xl text-[16px] text-[#8fd18c]">{note}</div>}
@@ -302,8 +308,8 @@ export default function CallAgentPage() {
         <Step n={4} done={s.crmReady} title="Connect the demo CRM">
           <p className="text-[16px] text-[#e2ded2] mt-0.5">
             {s.crmReady
-              ? `Done. When a company says yes on the phone, its own demo is made in ${s.crmUrl.replace('https://', '')}, trained with its details and website, and the link, email and password are emailed to it. All by itself.`
-              : 'When a company says yes on the phone, its own demo dashboard is made in your CRM, trained with its details and website, and the login is emailed to it. In the CRM open Connections, Greatodeal website, and type a long shared key. Type the same key here.'}
+              ? `Done. When a company says yes on the phone, its own demo is made in ${s.crmUrl.replace('https://', '')}, trained with its details and website. You read the email on the Calls page and approve it; it then goes out in the company's own daytime.`
+              : 'When a company says yes on the phone, its own demo dashboard is made in your CRM, trained with its details and website. You see the email first and approve it; it then goes out in the daytime of that company. In the CRM open Connections, Greatodeal website, and type a long shared key. Type the same key here.'}
           </p>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 mt-3 max-w-[760px]">
             <div>

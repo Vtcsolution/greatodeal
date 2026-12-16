@@ -15,18 +15,19 @@ export default function CallsPage() {
   const [outcome, setOutcome] = useState('');
   const [temp, setTemp] = useState('');
   const [page, setPage] = useState(1);
+  const [waiting, setWaiting] = useState(false);
   const [data, setData] = useState<{ items: CallRow[]; total: number; pages: number } | null>(null);
   const [error, setError] = useState('');
 
   const load = useCallback(async () => {
     try {
-      const res = await callAgentApi.list({ show, outcome: show === 'done' ? outcome : '', temp, page });
+      const res = await callAgentApi.list({ show, outcome: show === 'done' ? outcome : '', temp, page, demo: waiting ? 'ready' : '' });
       setData(res.data.data);
       setError('');
     } catch (err) {
       setError(apiMessage(err, 'Could not load the calls.'));
     }
-  }, [show, outcome, temp, page]);
+  }, [show, outcome, temp, page, waiting]);
 
   useEffect(() => {
     load();
@@ -64,6 +65,11 @@ export default function CallsPage() {
           <button key={t} onClick={() => { setTemp(t); setPage(1); }} className={chip(temp === t)}>{TEMPS[t].label.replace(' lead', '')}</button>
         ))}
       </div>
+      {show === 'done' && (
+        <div className="flex flex-wrap gap-2 mb-3">
+          <button onClick={() => { setWaiting(!waiting); setPage(1); }} className={chip(waiting)}>Demos waiting for your OK</button>
+        </div>
+      )}
       {show === 'done' && (
         <div className="flex flex-wrap gap-2 mb-4">
           {FILTERS.map(f => (

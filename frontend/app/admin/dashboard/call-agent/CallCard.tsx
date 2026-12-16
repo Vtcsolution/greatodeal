@@ -30,6 +30,9 @@ export interface CallRow {
   infoNote: string;
   demoNote?: string;
   demoUrl?: string;
+  demoState?: string;
+  demoSendAt?: string | null;
+  demoLocal?: string;
   leadScore: number | null;
   leadTemp: '' | 'hot' | 'warm' | 'cold';
   leadReason: string;
@@ -75,19 +78,23 @@ export default function CallCard({ call }: { call: CallRow }) {
       setSending(false);
     }
   };
-  const [demo, setDemo] = useState<{ note: string; url: string } | null>(null);
-  const [making, setMaking] = useState(false);
-  const demoNote = demo ? demo.note : call.demoNote || '';
-  const demoUrl = demo ? demo.url : call.demoUrl || '';
-  const makeDemo = async () => {
-    setMaking(true);
+  const [demo, setDemo] = useState<{ demoNote: string; demoUrl: string; demoState: string; demoSendAt: string | null; demoLocal: string } | null>(null);
+  const [making, setMaking] = useState('');
+  const [preview, setPreview] = useState<{ to: string; subject: string; text: string } | null>(null);
+  const d = demo || { demoNote: call.demoNote || '', demoUrl: call.demoUrl || '', demoState: call.demoState || '', demoSendAt: call.demoSendAt || null, demoLocal: call.demoLocal || '' };
+  const demoStep = async (what: string, work: () => Promise<any>) => {
+    setMaking(what);
     try {
-      const res = await callAgentApi.sendDemo(String(call.id));
-      setDemo({ note: res.data.data.demoNote || '', url: res.data.data.demoUrl || '' });
+      const res = await work();
+      if (what === 'preview') setPreview(res.data.data);
+      else {
+        setDemo(res.data.data);
+        if (what !== 'approve') setPreview(null);
+      }
     } catch (err: any) {
-      setDemo({ note: `Not sent: ${err?.response?.data?.message || 'could not reach the server. Try again.'}`, url: demoUrl });
+      setDemo({ ...d, demoNote: `Not sent: ${err?.response?.data?.message || 'could not reach the server. Try again.'}` });
     } finally {
-      setMaking(false);
+      setMaking('');
     }
   };
   const talked = !!call.companyId && call.status === 'done' && !!call.transcript;
@@ -131,14 +138,42 @@ export default function CallCard({ call }: { call: CallRow }) {
       {infoNote.startsWith('Not sent') && (
         <button onClick={sendAgain} disabled={sending} className={`${plainButton} mt-2`}>{sending ? 'Sending...' : 'Send the email again'}</button>
       )}
-      {demoNote && (
-        <p className={`mt-2 text-[16px] font-medium ${demoNote.startsWith('Sent') ? 'text-[#8fd18c]' : 'text-[#e0705f]'}`}>
-          Demo: {demoNote}{demoUrl && <> · <a href={demoUrl} target="_blank" rel="noreferrer" className="underline">see their page</a></>}
-        </p>
+      {(d.demoNote || d.demoState) && (
+        <div className="mt-3 rounded-xl border border-[#3a372f] bg-[#141410] p-3">
+          <p className={`text-[16px] font-medium ${d.demoState === 'sent' ? 'text-[#8fd18c]' : d.demoNote.startsWith('Not sent') ? 'text-[#e0705f]' : 'text-[#e0b84a]'}`}>
+            Demo: {d.demoNote}
+            {d.demoState === 'approved' && d.demoLocal && <> Their time: {d.demoLocal}. Your time: {when(d.demoSendAt)}.</>}
+            {d.demoUrl && <> · <a href={d.demoUrl} target="_blank" rel="noreferrer" className="underline">see their page</a></>}
+          </p>
+          {(d.demoState === 'ready' || d.demoState === 'approved' || d.demoState === 'held') && (
+            <div className="flex flex-wrap gap-2 mt-2">
+              <button onClick={() => (preview ? setPreview(null) : demoStep('preview', () => callAgentApi.demoPreview(String(call.id))))} disabled={!!making} className={plainButton}>
+                {making === 'preview' ? 'Loading...' : preview ? 'Hide the email' : 'See the email'}
+              </button>
+              {d.demoState !== 'approved' && (
+                <button onClick={() => demoStep('approve', () => callAgentApi.approveDemo(String(call.id)))} disabled={!!making} className={`${plainButton} !border-[#8fd18c] !text-[#8fd18c]`}>
+                  {making === 'approve' ? 'Saving...' : 'Approve: send it at their time'}
+                </button>
+              )}
+              {d.demoState !== 'held' && (
+                <button onClick={() => demoStep('hold', () => callAgentApi.holdDemo(String(call.id)))} disabled={!!making} className={plainButton}>
+                  {making === 'hold' ? 'Saving...' : 'Do not send'}
+                </button>
+              )}
+            </div>
+          )}
+          {preview && (
+            <div className="mt-3 rounded-lg border border-[#3a372f] bg-[#1c1b17] p-3 text-[15px]">
+              <p><span className="text-[#b3ae9f]">To: </span>{preview.to}</p>
+              <p><span className="text-[#b3ae9f]">Subject: </span>{preview.subject}</p>
+              <pre className="mt-2 whitespace-pre-wrap font-sans text-[#e2ded2]">{preview.text}</pre>
+            </div>
+          )}
+        </div>
       )}
-      {talked && (
-        <button onClick={makeDemo} disabled={making} className={`${plainButton} mt-2`}>
-          {making ? 'Making the demo (up to 2 minutes)...' : demoNote.startsWith('Sent') ? 'Send the demo again (new password)' : 'Make the demo and email the login'}
+      {talked && d.demoState !== 'ready' && d.demoState !== 'approved' && (
+        <button onClick={() => demoStep('make', () => callAgentApi.sendDemo(String(call.id)))} disabled={!!making} className={`${plainButton} mt-2`}>
+          {making === 'make' ? 'Making the demo (up to 2 minutes)...' : d.demoState ? 'Make the demo again (new password)' : 'Make the demo'}
         </button>
       )}
       {(call.transcript || call.recordingUrl) && (
