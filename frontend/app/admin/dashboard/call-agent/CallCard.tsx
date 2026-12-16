@@ -81,6 +81,7 @@ export default function CallCard({ call, demoFirst = false }: { call: CallRow; d
   };
   const [demo, setDemo] = useState<{ demoNote: string; demoUrl: string; demoState: string; demoSendAt: string | null; demoLocal: string; hasDemo?: boolean } | null>(null);
   const [making, setMaking] = useState('');
+  const [more, setMore] = useState(false);
   const [preview, setPreview] = useState<{ to: string; subject: string; text: string } | null>(null);
   const [brief, setBrief] = useState<string | null>(null);
   const [trainNote, setTrainNote] = useState('');
@@ -202,6 +203,8 @@ export default function CallCard({ call, demoFirst = false }: { call: CallRow; d
         </span>
       </div>
       {demoFirst && demoBox}
+      {demoFirst && <button onClick={() => setMore(!more)} className={`${plainButton} mt-2`}>{more ? 'Hide the call' : 'The call: summary, words, recording'}</button>}
+      {(!demoFirst || more) && (<>
       {call.leadTemp && call.leadScore !== null && (
         <div className="mt-3 rounded-xl border border-[#3a372f] bg-[#141410] p-3">
           <div className="flex items-center justify-between gap-3 text-[16px]">
@@ -234,6 +237,7 @@ export default function CallCard({ call, demoFirst = false }: { call: CallRow; d
           )}
         </div>
       )}
+      </>)}
     </li>
   );
 }

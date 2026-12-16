@@ -186,6 +186,7 @@ export const callAgentApi = {
   sendDemo: (id: string) => api.post(`/calls/${id}/demo`, undefined, { timeout: 200000 }),
   demoPreview: (id: string) => api.get(`/calls/${id}/demo`),
   approveDemo: (id: string) => api.post(`/calls/${id}/demo/approve`),
+  approveAllDemos: () => api.post('/calls/demos/approve-all'),
   holdDemo: (id: string) => api.post(`/calls/${id}/demo/hold`),
   demoTraining: (id: string) => api.get(`/calls/${id}/demo/train`),
   saveDemoTraining: (id: string, brief: string) => api.put(`/calls/${id}/demo/train`, { brief }),

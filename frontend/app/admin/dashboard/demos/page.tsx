@@ -29,6 +29,7 @@ export default function DemosPage() {
   const [chatKey, setChatKey] = useState('');
   const [publicKey, setPublicKey] = useState('');
   const [busy, setBusy] = useState('');
+  const [setup, setSetup] = useState(false);
   const [note, setNote] = useState('');
   const [error, setError] = useState('');
 
@@ -65,6 +66,7 @@ export default function DemosPage() {
   };
   const spin = (what: string) => busy === what && <Loader2 className="w-4 h-4 animate-spin" />;
   const e = s?.engine;
+  const allGood = !!e && e.ok && e.chat && e.voice;
 
   return (
     <div className="max-w-[1550px] mx-auto px-4 py-6 sm:px-6 lg:px-8 lg:py-8 text-[#f6f4ee]">
@@ -78,7 +80,14 @@ export default function DemosPage() {
       {note && <p className="mb-4 text-[16px] text-[#8fd18c]">{note}</p>}
       {!s && !error && <p className="flex items-center gap-2 text-[#b3ae9f]"><Loader2 className="w-4 h-4 animate-spin" /> Loading</p>}
 
-      {e && (
+      {allGood && !setup && (
+        <div className={`${panel} p-3 mb-4 flex flex-wrap items-center gap-3 text-[16px]`}>
+          <Dot on />
+          <p className="flex-1">Everything is working: demo maker, chat and voice. {s?.demoAuto ? 'Emails go out by themselves.' : 'Emails wait for your OK.'}</p>
+          <button onClick={() => setSetup(true)} className={plainButton}>Settings</button>
+        </div>
+      )}
+      {e && (!allGood || setup) && (
         <div className={`${panel} p-4 mb-6`}>
           <p className="text-[18px] font-semibold mb-3">What makes the demos</p>
           <div className="space-y-3 text-[16px] text-[#e2ded2]">
@@ -162,7 +171,14 @@ export default function DemosPage() {
         </div>
       )}
       {!!s?.demoCounts?.failed && <p className="mb-4 text-[16px] text-[#e0705f]">{s.demoCounts.failed} could not be made. They are in All demos, marked Not sent.</p>}
-      <p className="mb-3 text-sm text-[#b3ae9f]">Each card shows the email first, then the buttons: approve it, open their chat and voice page, open their dashboard.</p>
+      {!!s?.demoCounts?.waiting && (
+        <div className={`${panel} p-3 mb-4 flex flex-wrap items-center gap-3 !border-[#8fd18c]`}>
+          <p className="flex-1 text-[16px]">{s.demoCounts.waiting} {s.demoCounts.waiting === 1 ? 'demo waits' : 'demos wait'} for your OK. One press approves all; each email goes out in its own company's daytime.</p>
+          <button onClick={() => run('all', () => callAgentApi.approveAllDemos(), 'Approved. Each one goes out at its company\'s time.')} disabled={!!busy} className={primaryButton}>
+            {spin('all')} Approve all ({s.demoCounts.waiting})
+          </button>
+        </div>
+      )}
 
       {data && data.items.length === 0 && (
         <div className={`${panel} p-4 text-[16px] text-[#e2ded2] space-y-2`}>

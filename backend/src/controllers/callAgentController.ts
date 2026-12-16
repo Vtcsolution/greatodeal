@@ -372,6 +372,19 @@ export const approveDemoEmail = async (req: Request, res: Response): Promise<voi
   }
 };
 
+/** One press: every demo that waits for the OK is approved; each goes out at its own company's time. */
+export const approveAllDemos = async (_req: Request, res: Response): Promise<void> => {
+  try {
+    const { rows } = await db().query(`SELECT id FROM company_calls WHERE demo_state = 'ready' ORDER BY id LIMIT 500`);
+    let approved = 0;
+    for (const r of rows) if (await approveDemo(Number(r.id))) approved += 1;
+    res.json({ success: true, data: { approved } });
+  } catch (error) {
+    logError('approveAllDemos', error);
+    fail(res, 500, 'Could not approve them.');
+  }
+};
+
 export const holdDemoEmail = async (req: Request, res: Response): Promise<void> => {
   try {
     if (!isId(req.params.id)) return fail(res, 404, 'Call not found.');
