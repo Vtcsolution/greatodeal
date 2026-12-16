@@ -1014,7 +1014,7 @@ export const DEMO_BODY = [
   'Email: {loginEmail}',
   'Password: {password}',
   '',
-  'It is yours for {days} days. Reply here and I will walk you through it in 10 minutes.',
+  'It is yours for {days} days. Reply here, or message us on WhatsApp: https://wa.me/923011060841',
   '',
   '{agent}',
   'Greatodeal',
@@ -1099,8 +1099,8 @@ export async function makeDemo(callId: number, force = false, now: Date = new Da
     const ok = await approveDemo(callId, now);
     return ok ? ok.note : note;
   }
-  await outside.tell(`Demo ready for your OK: ${row.name}`, `The demo for ${row.name} is made. Open Calls, look at the email, and approve it. It then goes out in the company's own daytime.`,
-    { companyId: String(row.id), callId: String(callId) });
+  await outside.tell(`Demo ready for your OK: ${row.name}`, `The demo for ${row.name} is made. Open Demos, look at the email, and approve it. It then goes out in the company's own daytime.`,
+    { companyId: String(row.id), callId: String(callId), page: 'demos' });
   return note;
 }
 

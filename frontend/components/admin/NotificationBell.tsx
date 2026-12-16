@@ -50,7 +50,9 @@ export default function NotificationBell() {
   const handleClick = (n: AppNotification) => {
     if (!n.read) markRead(n._id);
     setOpen(false);
-    router.push('/admin/dashboard/activity');
+    // a demo waiting for the OK opens Demos, a call opens Calls, the rest opens the activity list
+    const meta = n.meta || {};
+    router.push(meta.page === 'demos' || n.title.startsWith('Demo ready') ? '/admin/dashboard/demos' : meta.callId ? '/admin/dashboard/calls' : '/admin/dashboard/activity');
   };
 
   return (
