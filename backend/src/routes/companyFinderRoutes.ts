@@ -3,7 +3,7 @@ import { db, pgConfigured } from '../config/pg';
 import { ensureFinderSchema } from '../db/finderSchema';
 import {
   getOptions, saveKey, removeKey, startSearch, getSearch, listCompanies, listEmailed, setPutAside, deleteCompany, setResult,
-  retryFollowUp, getSettings, saveSettings, previewEmail, sendTest, sendToCompanies, cancelSend, switchAutopilot, addPlace, removePlace,
+  retryFollowUp, getSettings, saveSettings, previewEmail, getCompanyMail, sendCompanyMail, sendTest, sendToCompanies, cancelSend, switchAutopilot, addPlace, removePlace,
   getCounts, getGeo, editCompany, readSiteAgain, setWhatsappSent, addCompanyByHand, clearCompanies, sendNext, searchPlaceAgain,
 } from '../controllers/companyFinderController';
 import { adminAuth, requireFullAdmin } from '../middleware/adminAuth';
@@ -51,6 +51,8 @@ router.get('/emailed', listEmailed);
 router.post('/send', sendToCompanies);
 router.post('/cancel', cancelSend);
 
+router.get('/:id/mail', getCompanyMail);
+router.post('/:id/mail', sendCompanyMail);
 router.get('/:id/preview', previewEmail);
 router.post('/:id/test', sendTest);
 router.put('/:id/put-aside', setPutAside);

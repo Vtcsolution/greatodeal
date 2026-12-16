@@ -17,6 +17,7 @@ import {
 } from '../services/companyFinder/desk';
 import { listCities, listCountries, listStates } from '../services/companyFinder/geo';
 import { SourceName } from '../services/companyFinder/types';
+import { companyThread, sendReply } from '../services/companyFinder/mailThread';
 import { PAUSE_BETWEEN_EMAILS_MS } from '../services/companyFinder/workers';
 
 // The unsubscribe link in test emails: it changes nothing when clicked.
@@ -478,5 +479,31 @@ export const removePlace = async (req: Request, res: Response): Promise<void> =>
   } catch (error) {
     logError('removePlace', error);
     fail(res, 500, 'Could not remove the place.');
+  }
+};
+
+/** The email conversation with one company, like a chat: ours and theirs, in time order. */
+export const getCompanyMail = async (req: Request, res: Response): Promise<void> => {
+  try {
+    const thread = isId(req.params.id) ? await companyThread(Number(req.params.id)) : null;
+    if (!thread) return fail(res, 404, 'Company not found.');
+    res.json({ success: true, data: thread });
+  } catch (error) {
+    logError('getCompanyMail', error);
+    fail(res, 500, 'Could not load the emails.');
+  }
+};
+
+/** The admin answers the company from the conversation page. */
+export const sendCompanyMail = async (req: Request, res: Response): Promise<void> => {
+  try {
+    if (!isId(req.params.id)) return fail(res, 404, 'Company not found.');
+    const text = (value: unknown) => (typeof value === 'string' ? value : '');
+    const problem = await sendReply(Number(req.params.id), text(req.body?.to), text(req.body?.subject), text(req.body?.body).slice(0, 10000));
+    if (problem) return fail(res, 400, problem);
+    res.json({ success: true, data: await companyThread(Number(req.params.id)) });
+  } catch (error) {
+    logError('sendCompanyMail', error);
+    fail(res, 500, 'Could not send it.');
   }
 };

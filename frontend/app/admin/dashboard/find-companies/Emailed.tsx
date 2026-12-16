@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
+import Link from 'next/link';
 import { companyFinderApi } from '@/lib/api';
 import { ChevronLeft, ChevronRight, Globe, Info, Loader2, Mail, RotateCcw, Search } from 'lucide-react';
 import { apiMessage, chip, CompanyRow, input, panel, siteLabel, siteLink, when } from './shared';
@@ -156,6 +157,7 @@ export default function Emailed({ startFilter = 'all' }: { startFilter?: string 
                     <td className="px-4 sm:px-6 py-3 align-top">
                       <p className="font-medium text-[#f6f4ee]">{r.name}</p>
                       <p className="text-sm text-[#e2ded2] flex items-center gap-1.5 mt-1 break-all"><Mail className="w-3 h-3 shrink-0 text-[#8c8779]" />{r.email}</p>
+                      <Link href={`/admin/dashboard/conversation/${r.id}`} className="inline-flex items-center gap-1.5 mt-1 text-sm font-semibold text-[#8fd18c] hover:underline"><Mail className="w-3 h-3" /> Emails</Link>
                       {r.website && (
                         <a href={siteLink(r.website)} target="_blank" rel="noopener noreferrer nofollow" className="text-sm text-[#8fd18c] hover:underline flex items-center gap-1.5 mt-0.5 break-all">
                           <Globe className="w-3 h-3 shrink-0" />{siteLabel(r.website)}

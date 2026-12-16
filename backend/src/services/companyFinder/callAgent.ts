@@ -4,6 +4,7 @@ import { sendPlainEmail } from '../../utils/emailService';
 import { notify } from '../../utils/notify';
 import { timeZoneFor } from './country';
 import { cleanEmail } from './emailPicker';
+import { logMail } from './mailThread';
 import { buildEmail, typeWords } from './pitch';
 import { fromRow, getSettingsRow } from './pgStore';
 import { decryptSecret, encryptSecret } from './secrets';
@@ -985,6 +986,7 @@ export async function sendInfo(callId: number, row: any, call: { contactEmail: s
     return false;
   }
   await db().query('UPDATE company_calls SET info_sent_at = now(), info_note = $2, updated_at = now() WHERE id = $1', [callId, `Sent to ${to}`]);
+  await logMail(Number(row.id), 'info', to, email.subject, email.text);
   if (!row.email) await db().query(`UPDATE companies SET email = $2, updated_at = now() WHERE id = $1 AND email = ''`, [row.id, to]);
   return true;
 }
@@ -1162,6 +1164,7 @@ async function sendDemo(call: any, now: Date): Promise<boolean> {
     return false;
   }
   await db().query(`UPDATE company_calls SET demo_state = 'sent', demo_sent_at = now(), demo_data = '', demo_note = $2, updated_at = now() WHERE id = $1`, [call.id, `Sent to ${data.email}`]);
+  await logMail(Number(row.id), 'demo', data.email, email.subject, email.text); // kept for the conversation, without the password
   await outside.tell(`Demo sent: ${row.name}`, [`The login for the demo of ${row.name} was emailed to ${data.email}.`, data.page && `Their page: ${data.page}`].filter(Boolean).join('\n'),
     { companyId: String(row.id), callId: String(call.id) });
   return true;

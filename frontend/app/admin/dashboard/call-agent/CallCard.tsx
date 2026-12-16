@@ -1,6 +1,8 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import Link from 'next/link';
+import { Mail } from 'lucide-react';
 import { callAgentApi } from '@/lib/api';
 import { plainButton, when } from '../find-companies/shared';
 
@@ -198,9 +200,14 @@ export default function CallCard({ call, demoFirst = false }: { call: CallRow; d
               .filter(Boolean).join(' · ')}
           </p>
         </div>
-        <span className="inline-flex items-center h-7 px-3 rounded-full border text-sm font-medium whitespace-nowrap" style={{ color: call.status === 'calling' ? '#e0b84a' : o.color, borderColor: '#4d4a40' }}>
-          {call.status === 'calling' ? 'On the call now' : o.label}
-        </span>
+        <div className="flex flex-wrap items-center gap-2">
+          {call.companyId && (
+            <Link href={`/admin/dashboard/conversation/${call.companyId}`} className={`${plainButton} !border-[#8fd18c] !text-[#8fd18c]`}><Mail className="w-4 h-4" /> Emails</Link>
+          )}
+          <span className="inline-flex items-center h-7 px-3 rounded-full border text-sm font-medium whitespace-nowrap" style={{ color: call.status === 'calling' ? '#e0b84a' : o.color, borderColor: '#4d4a40' }}>
+            {call.status === 'calling' ? 'On the call now' : o.label}
+          </span>
+        </div>
       </div>
       {demoFirst && demoBox}
       {demoFirst && <button onClick={() => setMore(!more)} className={`${plainButton} mt-2`}>{more ? 'Hide the call' : 'The call: summary, words, recording'}</button>}

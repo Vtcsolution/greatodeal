@@ -9,6 +9,7 @@ import {
   saveVoiceKey, setup, signatureOk, takeBack, testCall, websiteGaps,
 } from '../callAgent';
 import { deleteCompanyRow } from '../pgStore';
+import { companyThread, sendReply, threadOutside } from '../mailThread';
 
 // The AI call agent against a real PostgreSQL engine inside the test. The voice
 // platform, the mail sender and the team alert are fakes: no real call, no real email.
@@ -368,6 +369,21 @@ test('AI call agent', async (t) => {
     assert.equal(call.demo_state, 'sent');
     assert.equal(call.demo_note, 'Sent to emma@bright.example');
     assert.equal(call.demo_data, '', 'the login is forgotten once it is sent');
+    // the conversation page: our demo email is kept without the password, their answer is shown without our quoted text
+    threadOutside.inbox = async (addresses: string[]) => (addresses.includes('emma@bright.example')
+      ? [{ from: 'emma@bright.example', subject: 'Re: demo', text: 'Looks good, call me.\n\nOn Tue, 15 Dec 2026, Sara wrote:\n> Hi Emma', at: new Date('2027-01-01T10:00:00Z') }] : []);
+    const replies: string[] = [];
+    threadOutside.mail = async (m: any) => { replies.push(`${m.to}|${m.subject}|${m.text}`); return 'id'; };
+    let thread = await companyThread(call.company_id);
+    const demoMail = thread!.items.find((i) => i.kind === 'Demo email')!;
+    assert.ok(demoMail.text.includes('Password: (hidden)') && !demoMail.text.includes('pass-word-1'));
+    assert.equal(thread!.items[thread!.items.length - 1].text, 'Looks good, call me.');
+    assert.equal(thread!.replyTo, 'emma@bright.example');
+    assert.equal(await sendReply(call.company_id, thread!.replyTo, thread!.replySubject, 'Thanks Emma, I will call at 3.'), '');
+    assert.equal(replies[0], 'emma@bright.example|Re: demo|Thanks Emma, I will call at 3.');
+    thread = await companyThread(call.company_id);
+    assert.ok(thread!.items.some((i) => i.kind === 'Your reply' && i.text === 'Thanks Emma, I will call at 3.'));
+    assert.equal(await sendReply(call.company_id, 'not-an-address', 'x', 'y'), 'That email address does not look right.');
     assert.ok(told.includes('Demo sent: Bright'));
     assert.equal(await demoTick(TUESDAY), 0, 'once only');
     assert.equal(await demoPreview(call.id), null);

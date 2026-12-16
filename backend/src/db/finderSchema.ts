@@ -273,6 +273,22 @@ const MIGRATIONS: Array<{ id: string; statements: string[] }> = [
       `ALTER TABLE call_settings ADD COLUMN demo_auto BOOLEAN NOT NULL DEFAULT false`,
     ],
   },
+  {
+    // The email conversation with a company: the details email, the demo email (no password kept) and the admin's replies.
+    id: '009_company_mail',
+    statements: [
+      `CREATE TABLE company_mail (
+        id INTEGER GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+        company_id INTEGER NOT NULL REFERENCES companies (id) ON DELETE CASCADE,
+        kind TEXT NOT NULL,
+        to_address TEXT NOT NULL DEFAULT '',
+        subject TEXT NOT NULL DEFAULT '',
+        body TEXT NOT NULL DEFAULT '',
+        sent_at TIMESTAMPTZ NOT NULL DEFAULT now()
+      )`,
+      `CREATE INDEX company_mail_company_ix ON company_mail (company_id)`,
+    ],
+  },
 ];
 
 let ready: Promise<void> | null = null;
