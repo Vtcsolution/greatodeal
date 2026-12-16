@@ -2,7 +2,7 @@ import { Request, Response } from 'express';
 import { db, iso, pgConfigured } from '../config/pg';
 import { ensureFinderSchema } from '../db/finderSchema';
 import {
-  askAboutStuck, blocked, callable, callByHand, CallError, cleanNumber, approveDemo, countryList, crmAccess, demoPreview, holdDemo, makeDemo, outside, saveCrm, daysOf, e164, getCallSettings, hook, HOOK_URL, hoursOf, hoursText, isSetUp,
+  askAboutStuck, blocked, callable, callByHand, CallError, cleanNumber, approveDemo, countryList, crmAccess, crmReady, demoPreview, holdDemo, makeDemo, outside, saveCrm, daysOf, e164, getCallSettings, hook, HOOK_URL, hoursOf, hoursText, isSetUp,
   isWarm, leadTemp, missingWords, nextTime, OUTCOMES, parseHours, queueReady, retime, saveCallSettings, saveVoiceKey, sendInfoAgain, setup, signatureOk, takeBack, testCall, voiceKey,
 } from '../services/companyFinder/callAgent';
 import { timeZoneFor } from '../services/companyFinder/country';
@@ -373,7 +373,7 @@ export const listCalls = async (req: Request, res: Response): Promise<void> => {
     res.json({
       success: true,
       data: {
-        total, page, pages: Math.max(1, Math.ceil(total / pageSize)),
+        total, page, pages: Math.max(1, Math.ceil(total / pageSize)), crmReady: await crmReady(),
         items: rows.map((r) => ({
           id: String(r.id), companyId: r.company_id ? String(r.company_id) : '',
           name: r.company_id ? r.name : r.mode === 'inbound' ? 'Call to us' : 'Test call to your phone',

@@ -16,7 +16,7 @@ export default function CallsPage() {
   const [temp, setTemp] = useState('');
   const [page, setPage] = useState(1);
   const [waiting, setWaiting] = useState(false);
-  const [data, setData] = useState<{ items: CallRow[]; total: number; pages: number } | null>(null);
+  const [data, setData] = useState<{ items: CallRow[]; total: number; pages: number; crmReady?: boolean } | null>(null);
   const [error, setError] = useState('');
 
   const load = useCallback(async () => {
@@ -80,7 +80,23 @@ export default function CallsPage() {
 
       {error && <div className={`${errorBox} mb-4`}>{error}</div>}
       {!data && !error && <p className="flex items-center gap-2 text-[#b3ae9f]"><Loader2 className="w-4 h-4 animate-spin" /> Loading</p>}
-      {data && data.items.length === 0 && (
+      {data && data.items.length === 0 && waiting && show === 'done' && (
+        <div className="rounded-xl border border-[#e0b84a] bg-[#141410] p-4 text-[16px] text-[#e2ded2] space-y-2">
+          {data.crmReady ? (
+            <>
+              <p className="font-semibold text-[#e0b84a]">No demo is waiting for your OK right now.</p>
+              <p>A demo is made by itself within about 5 minutes after a company says yes on the phone. To make one now: press this button off, press Hot, and on the company's card press Make the demo. It takes up to 2 minutes. Then See the email and Approve show on that card.</p>
+            </>
+          ) : (
+            <>
+              <p className="font-semibold text-[#e0b84a]">No demo can be made yet: the demo CRM is not connected.</p>
+              <p>Open Call agent and do step 4, Connect the demo CRM: the CRM address and the shared key. After that, demos are made by themselves and show here with the email to read and approve.</p>
+              <Link href="/admin/dashboard/call-agent" className="inline-block font-semibold text-[#8fd18c] hover:underline">Open Call agent, step 4</Link>
+            </>
+          )}
+        </div>
+      )}
+      {data && data.items.length === 0 && !(waiting && show === 'done') && (
         <p className="text-[16px] text-[#b3ae9f]">{show === 'in' ? 'Nobody has phoned yet. When somebody calls your number, the call shows here.' : 'No calls yet. They show here as soon as the agent phones a company.'}</p>
       )}
       {data && data.items.length > 0 && <ul className="space-y-3">{data.items.map(c => <CallCard key={c.id} call={c} />)}</ul>}
