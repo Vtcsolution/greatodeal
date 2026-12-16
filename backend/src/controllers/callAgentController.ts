@@ -61,6 +61,9 @@ async function state() {
   return {
     crmUrl: crm.url, crmHasKey: !!crm.key, crmReady: engine.ok, engine, demoAuto: s.demoAuto,
     demosWaiting: (await db().query(`SELECT count(*)::int AS n FROM company_calls WHERE demo_state = 'ready'`)).rows[0].n as number,
+    demoCounts: (await db().query(`SELECT count(*) FILTER (WHERE demo_state <> '')::int AS made, count(*) FILTER (WHERE demo_state = 'ready')::int AS waiting,
+      count(*) FILTER (WHERE demo_state = 'approved')::int AS approved, count(*) FILTER (WHERE demo_state = 'sent')::int AS sent,
+      count(*) FILTER (WHERE demo_state = 'held')::int AS held, count(*) FILTER (WHERE demo_state = '' AND demo_note LIKE 'Not sent%')::int AS failed FROM company_calls`)).rows[0],
     hasKey, hasNumber: !!s.fromNumber, fromNumber: s.fromNumber, setUp: isSetUp(s, hasKey), on: s.isOn, warmOnly: s.warmOnly, countries: countryList(s.countries).join(', '),
     callDays: daysOf(s), callHours: hoursText(hoursOf(s)), tries: s.tries, agentName: s.agentName, hookUrl: HOOK_URL, answers: !!s.inboundAgentId, shown: s.showNumber,
     ...fromRow(n), outcomes, days: perDay,
@@ -424,6 +427,7 @@ export const listCalls = async (req: Request, res: Response): Promise<void> => {
     const TEMPS: Record<string, string> = { hot: 'k.lead_score >= 70', warm: 'k.lead_score >= 40 AND k.lead_score < 70', cold: 'k.lead_score < 40' };
     if (show !== 'line' && TEMPS[temp]) where += ` AND ${TEMPS[temp]}`;
     if (show === 'done' && req.query.demo === 'ready') where += ` AND k.demo_state = 'ready'`; // demos waiting for the admin's OK
+    if (show === 'done' && ['approved', 'sent', 'held'].includes(String(req.query.demo))) where += ` AND k.demo_state = '${String(req.query.demo)}'`;
     if (show === 'done' && req.query.demo === 'any') where += ` AND (k.demo_state <> '' OR k.demo_note <> '')`; // every call that has a demo
     const total = (await db().query(`SELECT count(*)::int AS n FROM company_calls k WHERE ${where}`, params)).rows[0].n as number;
     const order = show === 'line' ? 'k.call_after, k.id' : `${TEMPS[temp] ? 'k.lead_score DESC, ' : ''}COALESCE(k.started_at, k.created_at) DESC, k.id DESC`;

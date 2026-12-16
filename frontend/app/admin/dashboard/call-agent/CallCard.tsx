@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { callAgentApi } from '@/lib/api';
 import { plainButton, when } from '../find-companies/shared';
 
@@ -63,7 +63,7 @@ export const TEMPS: Record<string, { label: string; color: string }> = {
 export const length = (seconds: number) => (seconds >= 60 ? `${Math.floor(seconds / 60)} min ${seconds % 60} s` : `${seconds} s`);
 
 /** One finished call: how it went, what was said, the recording and the words. */
-export default function CallCard({ call }: { call: CallRow }) {
+export default function CallCard({ call, demoFirst = false }: { call: CallRow; demoFirst?: boolean }) {
   const [open, setOpen] = useState(true);
   const [sentNote, setSentNote] = useState('');
   const [sending, setSending] = useState(false);
@@ -115,47 +115,21 @@ export default function CallCard({ call }: { call: CallRow }) {
       setMaking('');
     }
   };
+  // On the Demos page the email is shown at once, no button to press.
+  const canPreview = d.demoState === 'ready' || d.demoState === 'approved' || d.demoState === 'held';
+  useEffect(() => {
+    if (!demoFirst || !canPreview) return;
+    let live = true;
+    callAgentApi.demoPreview(String(call.id)).then(res => { if (live) setPreview(res.data.data); }).catch(() => {});
+    return () => { live = false; };
+  }, [demoFirst, canPreview, call.id]);
   const talked = !!call.companyId && call.status === 'done' && !!call.transcript;
   const o = OUTCOME_LABELS[call.status === 'failed' ? 'failed' : call.outcome || 'unknown'] || OUTCOME_LABELS.unknown;
   const fact = (label: string, value: string, wide = false) =>
     value ? <div className={wide ? 'sm:col-span-2' : ''}><span className="text-[#b3ae9f]">{label}: </span><span className="text-[#f6f4ee]">{value}</span></div> : null;
 
-  return (
-    <li className="bg-[#201f1a]/60 rounded-[20px] border border-[#3a372f] p-4">
-      <div className="flex flex-wrap items-start justify-between gap-2">
-        <div className="min-w-0">
-          <p className="text-[18px] font-semibold text-[#f6f4ee]">{call.name}</p>
-          <p className="text-sm text-[#b3ae9f]">
-            {[[call.town, call.country].filter(Boolean).join(', '), call.phone, when(call.startedAt), call.seconds > 0 ? length(call.seconds) : '', call.tries > 1 ? `call ${call.tries}` : '']
-              .filter(Boolean).join(' · ')}
-          </p>
-        </div>
-        <span className="inline-flex items-center h-7 px-3 rounded-full border text-sm font-medium whitespace-nowrap" style={{ color: call.status === 'calling' ? '#e0b84a' : o.color, borderColor: '#4d4a40' }}>
-          {call.status === 'calling' ? 'On the call now' : o.label}
-        </span>
-      </div>
-      {call.leadTemp && call.leadScore !== null && (
-        <div className="mt-3 rounded-xl border border-[#3a372f] bg-[#141410] p-3">
-          <div className="flex items-center justify-between gap-3 text-[16px]">
-            <span className="font-semibold" style={{ color: TEMPS[call.leadTemp].color }}>{TEMPS[call.leadTemp].label}</span>
-            <span className="font-semibold text-[#f6f4ee]">{call.leadScore}%</span>
-          </div>
-          <div className="h-2 rounded-full bg-[#3a372f] mt-2"><div className="h-2 rounded-full" style={{ width: `${call.leadScore}%`, background: TEMPS[call.leadTemp].color }} /></div>
-          {call.leadReason && <p className="mt-2 text-[15px] text-[#e2ded2]">{call.leadReason}</p>}
-        </div>
-      )}
-      {call.error && <p className="mt-2 text-[16px] text-[#e0705f]">{call.error}</p>}
-      {call.summary && <p className="mt-2 text-[16px] text-[#f6f4ee]">{call.summary}</p>}
-      <div className="mt-2 grid gap-x-4 gap-y-1 text-[16px] sm:grid-cols-2">
-        {fact('Spoke to', call.contactName)}
-        {fact('Email', call.contactEmail)}
-        {fact('Call back', call.callbackTime)}
-        {fact('Next', call.nextStep, true)}
-      </div>
-      {infoNote && <p className={`mt-2 text-[16px] font-medium ${infoNote.startsWith('Sent') ? 'text-[#8fd18c]' : 'text-[#e0705f]'}`}>Email after the call: {infoNote}</p>}
-      {infoNote.startsWith('Not sent') && (
-        <button onClick={sendAgain} disabled={sending} className={`${plainButton} mt-2`}>{sending ? 'Sending...' : 'Send the email again'}</button>
-      )}
+  const demoBox = (
+    <>
       {(d.demoNote || d.demoState) && (
         <div className="mt-3 rounded-xl border border-[#3a372f] bg-[#141410] p-3">
           <p className={`text-[16px] font-medium ${d.demoState === 'sent' ? 'text-[#8fd18c]' : d.demoNote.startsWith('Not sent') ? 'text-[#e0705f]' : 'text-[#e0b84a]'}`}>
@@ -200,7 +174,7 @@ export default function CallCard({ call }: { call: CallRow }) {
             <div className="mt-3 rounded-lg border border-[#3a372f] bg-[#1c1b17] p-3 text-[15px]">
               <p><span className="text-[#b3ae9f]">To: </span>{preview.to}</p>
               <p><span className="text-[#b3ae9f]">Subject: </span>{preview.subject}</p>
-              <pre className="mt-2 whitespace-pre-wrap font-sans text-[#e2ded2]">{preview.text}</pre>
+              <pre className="mt-2 whitespace-pre-wrap break-words font-sans text-[#e2ded2]">{preview.text}</pre>
             </div>
           )}
         </div>
@@ -210,6 +184,47 @@ export default function CallCard({ call }: { call: CallRow }) {
           {making === 'make' ? 'Making the demo (up to 2 minutes)...' : d.demoState ? 'Make the demo again (new password)' : 'Make the demo'}
         </button>
       )}
+    </>
+  );
+
+  return (
+    <li className="bg-[#201f1a]/60 rounded-[20px] border border-[#3a372f] p-4">
+      <div className="flex flex-wrap items-start justify-between gap-2">
+        <div className="min-w-0">
+          <p className="text-[18px] font-semibold text-[#f6f4ee]">{call.name}</p>
+          <p className="text-sm text-[#b3ae9f]">
+            {[[call.town, call.country].filter(Boolean).join(', '), call.phone, when(call.startedAt), call.seconds > 0 ? length(call.seconds) : '', call.tries > 1 ? `call ${call.tries}` : '']
+              .filter(Boolean).join(' · ')}
+          </p>
+        </div>
+        <span className="inline-flex items-center h-7 px-3 rounded-full border text-sm font-medium whitespace-nowrap" style={{ color: call.status === 'calling' ? '#e0b84a' : o.color, borderColor: '#4d4a40' }}>
+          {call.status === 'calling' ? 'On the call now' : o.label}
+        </span>
+      </div>
+      {demoFirst && demoBox}
+      {call.leadTemp && call.leadScore !== null && (
+        <div className="mt-3 rounded-xl border border-[#3a372f] bg-[#141410] p-3">
+          <div className="flex items-center justify-between gap-3 text-[16px]">
+            <span className="font-semibold" style={{ color: TEMPS[call.leadTemp].color }}>{TEMPS[call.leadTemp].label}</span>
+            <span className="font-semibold text-[#f6f4ee]">{call.leadScore}%</span>
+          </div>
+          <div className="h-2 rounded-full bg-[#3a372f] mt-2"><div className="h-2 rounded-full" style={{ width: `${call.leadScore}%`, background: TEMPS[call.leadTemp].color }} /></div>
+          {call.leadReason && <p className="mt-2 text-[15px] text-[#e2ded2]">{call.leadReason}</p>}
+        </div>
+      )}
+      {call.error && <p className="mt-2 text-[16px] text-[#e0705f]">{call.error}</p>}
+      {call.summary && <p className="mt-2 text-[16px] text-[#f6f4ee]">{call.summary}</p>}
+      <div className="mt-2 grid gap-x-4 gap-y-1 text-[16px] sm:grid-cols-2">
+        {fact('Spoke to', call.contactName)}
+        {fact('Email', call.contactEmail)}
+        {fact('Call back', call.callbackTime)}
+        {fact('Next', call.nextStep, true)}
+      </div>
+      {infoNote && <p className={`mt-2 text-[16px] font-medium ${infoNote.startsWith('Sent') ? 'text-[#8fd18c]' : 'text-[#e0705f]'}`}>Email after the call: {infoNote}</p>}
+      {infoNote.startsWith('Not sent') && (
+        <button onClick={sendAgain} disabled={sending} className={`${plainButton} mt-2`}>{sending ? 'Sending...' : 'Send the email again'}</button>
+      )}
+      {!demoFirst && demoBox}
       {(call.transcript || call.recordingUrl) && (
         <div className="mt-3">
           {call.recordingUrl && <audio controls preload="none" src={call.recordingUrl} className="mb-3 w-full" />}

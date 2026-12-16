@@ -5,10 +5,11 @@ import Link from 'next/link';
 import { Check, Loader2 } from 'lucide-react';
 import { callAgentApi } from '@/lib/api';
 import CallCard, { CallRow } from '../call-agent/CallCard';
-import { apiMessage, chip, errorBox, input, label, panel, plainButton, primaryButton } from '../find-companies/shared';
+import { apiMessage, errorBox, input, label, panel, plainButton, primaryButton } from '../find-companies/shared';
 
 interface Engine { ok: boolean; message: string; chat: boolean; voice: boolean; voiceKey: boolean; voicePublicKey: boolean; voiceAgents: number; voiceAgentsOf: number; demos: number }
-interface State { engine: Engine; demoAuto: boolean; demosWaiting: number; hasKey: boolean }
+interface State { engine: Engine; demoAuto: boolean; demosWaiting: number; hasKey: boolean; demoCounts?: { made: number; waiting: number; approved: number; sent: number; held: number; failed: number } }
+type Only = 'any' | 'ready' | 'approved' | 'sent' | 'held';
 
 const Dot = ({ on }: { on: boolean }) => (
   <span className={`shrink-0 w-6 h-6 rounded-full flex items-center justify-center ${on ? 'bg-[#3d8547] text-white' : 'border border-[#e0b84a] text-[#e0b84a]'}`}>
@@ -23,7 +24,7 @@ const Dot = ({ on }: { on: boolean }) => (
 export default function DemosPage() {
   const [s, setS] = useState<State | null>(null);
   const [data, setData] = useState<{ items: CallRow[]; total: number; pages: number } | null>(null);
-  const [only, setOnly] = useState<'any' | 'ready'>('any');
+  const [only, setOnly] = useState<Only>('any');
   const [page, setPage] = useState(1);
   const [chatKey, setChatKey] = useState('');
   const [publicKey, setPublicKey] = useState('');
@@ -149,19 +150,28 @@ export default function DemosPage() {
         </div>
       )}
 
-      <div className="flex flex-wrap gap-2 mb-4">
-        <button onClick={() => { setOnly('any'); setPage(1); }} className={chip(only === 'any')}>All demos</button>
-        <button onClick={() => { setOnly('ready'); setPage(1); }} className={chip(only === 'ready')}>Waiting for your OK{s && s.demosWaiting > 0 ? ` (${s.demosWaiting})` : ''}</button>
-      </div>
+      {s?.demoCounts && (
+        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3 mb-4">
+          {([['any', 'Demos made', s.demoCounts.made], ['ready', 'Waiting for your OK', s.demoCounts.waiting], ['approved', 'Approved, going at their time', s.demoCounts.approved],
+            ['sent', 'Emails sent', s.demoCounts.sent], ['held', 'Held back', s.demoCounts.held]] as [Only, string, number][]).map(([key, name, n]) => (
+            <button key={key} onClick={() => { setOnly(key); setPage(1); }} className={`${panel} p-3 text-left ${only === key ? '!border-[#8fd18c]' : ''}`}>
+              <p className="text-[24px] font-semibold">{n}</p>
+              <p className="text-sm text-[#b3ae9f]">{name}</p>
+            </button>
+          ))}
+        </div>
+      )}
+      {!!s?.demoCounts?.failed && <p className="mb-4 text-[16px] text-[#e0705f]">{s.demoCounts.failed} could not be made. They are in All demos, marked Not sent.</p>}
+      <p className="mb-3 text-sm text-[#b3ae9f]">Each card shows the email first, then the buttons: approve it, open their chat and voice page, open their dashboard.</p>
 
       {data && data.items.length === 0 && (
         <div className={`${panel} p-4 text-[16px] text-[#e2ded2] space-y-2`}>
-          <p className="font-semibold">{only === 'ready' ? 'No demo is waiting for your OK.' : 'No demo is made yet.'}</p>
+          <p className="font-semibold">{only === 'ready' ? 'No demo is waiting for your OK.' : only === 'any' ? 'No demo is made yet.' : 'Nothing here yet.'}</p>
           <p>A demo is made by itself within about 5 minutes after a company says yes on the phone. To make one now, open Calls, press Hot, and on the company's card press Make the demo.</p>
           <Link href="/admin/dashboard/calls" className="inline-block font-semibold text-[#8fd18c] hover:underline">Open Calls</Link>
         </div>
       )}
-      {data && data.items.length > 0 && <ul className="space-y-3">{data.items.map(c => <CallCard key={c.id} call={c} />)}</ul>}
+      {data && data.items.length > 0 && <ul className="space-y-3">{data.items.map(c => <CallCard key={c.id} call={c} demoFirst />)}</ul>}
       {data && data.pages > 1 && (
         <div className="flex items-center gap-3 mt-4 text-[16px] text-[#b3ae9f]">
           <button onClick={() => setPage(p => Math.max(1, p - 1))} disabled={page <= 1} className={plainButton}>Back</button>
