@@ -110,9 +110,14 @@ export default function DemosPage() {
                         : !s?.hasKey
                           ? 'Voice is not ready. First add the voice key on the Call agent page (step 1).'
                           : !e.voicePublicKey
-                            ? 'Voice is not ready. It uses the voice key you already saved, and needs one more: the public key from the same voice platform account (API Keys). Type it once:'
+                            ? 'Voice is not ready. It uses the voice key you already saved, and needs one more: a public key from the same voice platform account (API Keys, Public Keys). On that key, add crm.greatodeal.tech to the allowed domains and leave reCAPTCHA off. Type the key once:'
                             : `Voice is not ready: the assistants are not made yet (${e.voiceAgents} of ${e.voiceAgentsOf}). Press the button once.`}
                     </p>
+                    {e.voice && (
+                      <button onClick={() => run('voice', () => callAgentApi.setUpEngineVoice(), 'The voice assistants are updated.')} disabled={!!busy} className={`${plainButton} mt-2`}>
+                        {spin('voice')} {busy === 'voice' ? 'Updating (about a minute)' : 'Update the voice assistants'}
+                      </button>
+                    )}
                     {!e.voice && s?.hasKey && (
                       <div className="flex flex-wrap gap-2 mt-2">
                         {!e.voicePublicKey && <input type="password" autoComplete="off" value={publicKey} onChange={ev => setPublicKey(ev.target.value)} placeholder="Paste the public key" className={`${input} max-w-[360px]`} />}
