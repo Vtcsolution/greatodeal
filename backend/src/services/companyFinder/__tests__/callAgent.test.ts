@@ -414,5 +414,29 @@ test('AI call agent', async (t) => {
     const failed = await state();
     assert.equal(failed.demo_note, 'Not sent: The demo engine said: no.');
     assert.equal(failed.demo_tries, 3);
+
+    // what the company does in its demo: kept on its card once, and the admin is told once per round
+    const { demoActivityOf, demoActivityTick } = require('../callAgent');
+    const asks: string[] = [];
+    (outside as any).crm = async (method: string, path: string) => {
+      if (path === '/ping') return { ok: true, chat: true };
+      asks.push(path);
+      if (path === '/activity?after=0') return { ok: true, last: 7, events: [
+        { id: 5, demo: 41, kind: 'signin', text: 'Opened the demo with the one-click link', at: '2026-12-16T19:20:00+00:00' },
+        { id: 6, demo: 41, kind: 'chat', text: 'Wrote to the AI in the chat: "Does AXA cover laser?"', at: '2026-12-16T19:23:00+00:00' },
+        { id: 7, demo: 999, kind: 'page', text: 'Opened the page: Inbox', at: '2026-12-16T19:24:00+00:00' }, // not a demo of ours
+      ] };
+      return { ok: true, last: 7, events: [] };
+    };
+    forgetEngine();
+    const toldBefore = told.length;
+    assert.equal(await demoActivityTick(), 2);
+    assert.equal(await demoActivityTick(), 0);
+    assert.deepEqual(asks, ['/activity?after=0', '/activity?after=7']);
+    assert.ok(told[toldBefore].endsWith('is using their demo'));
+    assert.equal(told.length, toldBefore + 1);
+    const did = (await demoActivityOf([call.id])).get(call.id);
+    assert.equal(did.total, 2);
+    assert.equal(did.items[0].text, 'Wrote to the AI in the chat: "Does AXA cover laser?"'); // newest first
   });
 });

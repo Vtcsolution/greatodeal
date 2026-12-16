@@ -289,6 +289,23 @@ const MIGRATIONS: Array<{ id: string; statements: string[] }> = [
       `CREATE INDEX company_mail_company_ix ON company_mail (company_id)`,
     ],
   },
+  {
+    // What a company did in its demo (signed in, opened a page, chatted, called), read from the demo engine.
+    // event_id: the event's number there, so nothing is kept twice. demo_seen: the last number we have read.
+    id: '010_demo_activity',
+    statements: [
+      `CREATE TABLE demo_activity (
+        id INTEGER GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+        call_id INTEGER NOT NULL REFERENCES company_calls (id) ON DELETE CASCADE,
+        event_id INTEGER NOT NULL UNIQUE,
+        kind TEXT NOT NULL DEFAULT '',
+        text TEXT NOT NULL DEFAULT '',
+        at TIMESTAMPTZ NOT NULL DEFAULT now()
+      )`,
+      `CREATE INDEX demo_activity_call_ix ON demo_activity (call_id)`,
+      `ALTER TABLE call_settings ADD COLUMN demo_seen INTEGER NOT NULL DEFAULT 0`,
+    ],
+  },
 ];
 
 let ready: Promise<void> | null = null;

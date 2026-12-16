@@ -34,6 +34,8 @@ export interface CallRow {
   demoUrl?: string;
   demoState?: string;
   hasDemo?: boolean;
+  demoActivity?: { kind: string; text: string; at: string }[];
+  demoActivityTotal?: number;
   demoSendAt?: string | null;
   demoLocal?: string;
   leadScore: number | null;
@@ -141,11 +143,30 @@ export default function CallCard({ call, demoFirst = false }: { call: CallRow; d
           </p>
           {d.hasDemo && (
             <div className="flex flex-wrap gap-2 mt-2">
-              {d.demoUrl && <a href={d.demoUrl} target="_blank" rel="noreferrer" className={plainButton}>Their page: chat and voice</a>}
+              {d.demoUrl && <a href={`${d.demoUrl}${d.demoUrl.includes('?') ? '&' : '?'}team=1`} target="_blank" rel="noreferrer" className={plainButton}>Their page: chat and voice</a>}
               <button onClick={() => training('open')} disabled={!!making} className={plainButton}>{making === 'open' ? 'Opening...' : 'Their dashboard'}</button>
               <button onClick={() => (brief === null ? training('load') : setBrief(null))} disabled={!!making} className={plainButton}>
                 {making === 'load' ? 'Loading...' : brief === null ? 'Training: what the assistant knows' : 'Hide the training'}
               </button>
+            </div>
+          )}
+          {d.hasDemo && d.demoState === 'sent' && (
+            <div className="mt-3 rounded-lg border border-[#2e2c26] bg-[#191915] p-3">
+              <p className="text-[15px] font-medium text-[#f3f1ea]">
+                What they did in the demo{call.demoActivityTotal ? ` (${call.demoActivityTotal})` : ''}
+              </p>
+              {call.demoActivity?.length ? (
+                <ul className="mt-2 space-y-1.5">
+                  {call.demoActivity.map((a, i) => (
+                    <li key={i} className="flex flex-wrap gap-x-3 text-[15px]">
+                      <span className="text-[#9a968a] shrink-0">{when(a.at)}</span>
+                      <span className={a.kind === 'chat' || a.kind === 'call' || a.kind === 'plan' ? 'text-[#8fd18c]' : 'text-[#d9d6cc]'}>{a.text}</span>
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <p className="mt-1 text-[15px] text-[#9a968a]">Nothing yet. When they open the demo, chat or call, it shows here and the bell tells you.</p>
+              )}
             </div>
           )}
           {brief !== null && (

@@ -1184,6 +1184,65 @@ export async function demoTick(now: Date = new Date()): Promise<number> {
   return sent;
 }
 
+let reading = false;
+
+/**
+ * What the companies did in their demos since we last asked (signed in, opened a page, chatted, called): kept on the
+ * demo's card, and the admin is told once per company per round. Our own team looking is left out by the demo engine.
+ */
+export async function demoActivityTick(): Promise<number> {
+  if (reading || !(await crmReady())) return 0;
+  reading = true;
+  try {
+    const seen = Number((await db().query('SELECT demo_seen FROM call_settings WHERE id = 1')).rows[0]?.demo_seen) || 0;
+    const got = await outside.crm('GET', `/activity?after=${seen}`);
+    const events: any[] = Array.isArray(got?.events) ? got.events : [];
+    if (!events.length) return 0;
+    const news = new Map<number, { name: string; companyId: number; texts: string[] }>();
+    let kept = 0;
+    for (const e of events) {
+      const call = (await db().query(
+        `SELECT k.id, k.company_id, c.name FROM company_calls k LEFT JOIN companies c ON c.id = k.company_id WHERE k.demo_id = $1 ORDER BY k.id DESC LIMIT 1`, [Number(e.demo) || 0]
+      )).rows[0];
+      if (!call) continue; // a demo this website did not make
+      const text = String(e.text || '').slice(0, 400);
+      const added = await db().query(
+        `INSERT INTO demo_activity (call_id, event_id, kind, text, at) VALUES ($1, $2, $3, $4, COALESCE($5::timestamptz, now())) ON CONFLICT (event_id) DO NOTHING`,
+        [call.id, Number(e.id), String(e.kind || '').slice(0, 20), text, e.at || null]
+      );
+      if (!added.rowCount) continue;
+      kept += 1;
+      const one: { name: string; companyId: number; texts: string[] } = news.get(call.id) || { name: call.name || 'A company', companyId: call.company_id, texts: [] };
+      one.texts.push(text);
+      news.set(call.id, one);
+    }
+    const last = Math.max(seen, Number(got.last) || 0, ...events.map((e) => Number(e.id) || 0));
+    await db().query('UPDATE call_settings SET demo_seen = $1 WHERE id = 1', [last]);
+    for (const [callId, one] of news) {
+      const first = one.texts.slice(0, 5).join('. ');
+      const more = one.texts.length > 5 ? `, and ${one.texts.length - 5} more` : '';
+      await outside.tell(`${one.name} is using their demo`, `${first}${more}. Open Demos to see everything they did.`, { companyId: String(one.companyId), callId: String(callId), page: 'demos' });
+    }
+    return kept;
+  } finally {
+    reading = false;
+  }
+}
+
+/** The newest things each company did in its demo, for the cards. */
+export async function demoActivityOf(callIds: number[], each = 15): Promise<Map<number, { total: number; items: { kind: string; text: string; at: string }[] }>> {
+  const out = new Map<number, { total: number; items: { kind: string; text: string; at: string }[] }>();
+  if (!callIds.length) return out;
+  const { rows } = await db().query('SELECT call_id, kind, text, at FROM demo_activity WHERE call_id = ANY($1::int[]) ORDER BY at DESC, id DESC', [callIds]);
+  for (const r of rows) {
+    const one = out.get(r.call_id) || { total: 0, items: [] };
+    one.total += 1;
+    if (one.items.length < each) one.items.push({ kind: r.kind, text: r.text, at: new Date(r.at).toISOString() });
+    out.set(r.call_id, one);
+  }
+  return out;
+}
+
 const at = (ms: unknown): string | null => (ms ? new Date(Number(ms)).toISOString() : null);
 
 /** Fills the row from what the voice platform says about the call. final: the summary is in. */
