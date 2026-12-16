@@ -9,6 +9,9 @@ import type { CallRow } from './CallCard';
 import { apiMessage, chip, clock, errorBox, input, label, panel, plainButton, primaryButton } from '../find-companies/shared';
 
 interface State {
+  crmUrl: string;
+  crmHasKey: boolean;
+  crmReady: boolean;
   hasKey: boolean;
   hasNumber: boolean;
   fromNumber: string;
@@ -82,6 +85,8 @@ export default function CallAgentPage() {
   const [error, setError] = useState('');
   const [key, setKey] = useState('');
   const [number, setNumber] = useState('');
+  const [crmUrl, setCrmUrl] = useState('');
+  const [crmKey, setCrmKey] = useState('');
   const [phone, setPhone] = useState('');
   const [testAs, setTestAs] = useState('');
   const [countries, setCountries] = useState('');
@@ -256,7 +261,7 @@ export default function CallAgentPage() {
       </div>
 
       <h2 className="text-xl font-medium mb-1">Set up</h2>
-      <p className="text-sm text-[#b3ae9f] mb-3">Three steps, once.</p>
+      <p className="text-sm text-[#b3ae9f] mb-3">Four steps, once.</p>
       <div className="space-y-3 mb-6">
         <Step n={1} done={s.hasKey && s.hasNumber} title="Add the voice key and number">
           <p className="text-[16px] text-[#e2ded2] mt-0.5">
@@ -293,6 +298,27 @@ export default function CallAgentPage() {
               {spin('test')} Call me
             </button>
           </div>
+        </Step>
+        <Step n={4} done={s.crmReady} title="Connect the demo CRM">
+          <p className="text-[16px] text-[#e2ded2] mt-0.5">
+            {s.crmReady
+              ? `Done. When a company says yes on the phone, its own demo is made in ${s.crmUrl.replace('https://', '')}, trained with its details and website, and the link, email and password are emailed to it. All by itself.`
+              : 'When a company says yes on the phone, its own demo dashboard is made in your CRM, trained with its details and website, and the login is emailed to it. In the CRM open Connections, Greatodeal website, and type a long shared key. Type the same key here.'}
+          </p>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 mt-3 max-w-[760px]">
+            <div>
+              <label className={label}>CRM address</label>
+              <input value={crmUrl} onChange={e => setCrmUrl(e.target.value)} placeholder={s.crmUrl || 'https://crm.greatodeal.tech'} className={input} />
+            </div>
+            <div>
+              <label className={label}>Shared key {s.crmHasKey && <span className="text-[#8fd18c] text-sm">(saved)</span>}</label>
+              <input type="password" autoComplete="off" value={crmKey} onChange={e => setCrmKey(e.target.value)} placeholder={s.crmHasKey ? 'Type a new key to replace it' : 'The same key as in the CRM'} className={input} />
+            </div>
+          </div>
+          <button onClick={() => run('crm', async () => { const res = await callAgentApi.saveCrm({ url: crmUrl.trim() || undefined, key: crmKey.trim() || undefined }); setCrmUrl(''); setCrmKey(''); return res.data.message || 'Saved.'; })}
+            disabled={!!busy || (!crmUrl.trim() && !crmKey.trim())} className={`${s.crmReady ? plainButton : primaryButton} mt-3`}>
+            {spin('crm')} {s.crmReady ? 'Save and check again' : 'Connect'}
+          </button>
         </Step>
       </div>
 

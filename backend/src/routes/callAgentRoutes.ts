@@ -2,7 +2,7 @@ import { NextFunction, Request, Response, Router } from 'express';
 import { db, pgConfigured } from '../config/pg';
 import { ensureFinderSchema } from '../db/finderSchema';
 import {
-  callCompany, callHook, callMe, cancelCall, getState, listCallable, listCalls, publicNumber, saveKeys, saveOptions, sendInfoEmail, setUpAgent, switchOn,
+  callCompany, callHook, callMe, cancelCall, getState, listCallable, listCalls, publicNumber, saveCrmLink, saveKeys, saveOptions, sendDemo, sendInfoEmail, setUpAgent, switchOn,
 } from '../controllers/callAgentController';
 import { adminAuth, requireFullAdmin } from '../middleware/adminAuth';
 
@@ -30,6 +30,7 @@ router.use(async (_req: Request, res: Response, next: NextFunction) => {
 
 router.get('/', getState);
 router.put('/keys', saveKeys);
+router.put('/crm', saveCrmLink);
 router.put('/switch', switchOn);
 router.put('/options', saveOptions);
 router.post('/setup', setUpAgent);
@@ -39,5 +40,6 @@ router.post('/call', callCompany);
 router.get('/list', listCalls);
 router.post('/:id/cancel', cancelCall);
 router.post('/:id/info', sendInfoEmail);
+router.post('/:id/demo', sendDemo);
 
 export default router;

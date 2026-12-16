@@ -28,6 +28,8 @@ export interface CallRow {
   recordingUrl: string;
   error: string;
   infoNote: string;
+  demoNote?: string;
+  demoUrl?: string;
   leadScore: number | null;
   leadTemp: '' | 'hot' | 'warm' | 'cold';
   leadReason: string;
@@ -73,6 +75,22 @@ export default function CallCard({ call }: { call: CallRow }) {
       setSending(false);
     }
   };
+  const [demo, setDemo] = useState<{ note: string; url: string } | null>(null);
+  const [making, setMaking] = useState(false);
+  const demoNote = demo ? demo.note : call.demoNote || '';
+  const demoUrl = demo ? demo.url : call.demoUrl || '';
+  const makeDemo = async () => {
+    setMaking(true);
+    try {
+      const res = await callAgentApi.sendDemo(String(call.id));
+      setDemo({ note: res.data.data.demoNote || '', url: res.data.data.demoUrl || '' });
+    } catch (err: any) {
+      setDemo({ note: `Not sent: ${err?.response?.data?.message || 'could not reach the server. Try again.'}`, url: demoUrl });
+    } finally {
+      setMaking(false);
+    }
+  };
+  const talked = !!call.companyId && call.status === 'done' && !!call.transcript;
   const o = OUTCOME_LABELS[call.status === 'failed' ? 'failed' : call.outcome || 'unknown'] || OUTCOME_LABELS.unknown;
   const fact = (label: string, value: string, wide = false) =>
     value ? <div className={wide ? 'sm:col-span-2' : ''}><span className="text-[#b3ae9f]">{label}: </span><span className="text-[#f6f4ee]">{value}</span></div> : null;
@@ -112,6 +130,16 @@ export default function CallCard({ call }: { call: CallRow }) {
       {infoNote && <p className={`mt-2 text-[16px] font-medium ${infoNote.startsWith('Sent') ? 'text-[#8fd18c]' : 'text-[#e0705f]'}`}>Email after the call: {infoNote}</p>}
       {infoNote.startsWith('Not sent') && (
         <button onClick={sendAgain} disabled={sending} className={`${plainButton} mt-2`}>{sending ? 'Sending...' : 'Send the email again'}</button>
+      )}
+      {demoNote && (
+        <p className={`mt-2 text-[16px] font-medium ${demoNote.startsWith('Sent') ? 'text-[#8fd18c]' : 'text-[#e0705f]'}`}>
+          Demo: {demoNote}{demoUrl && <> · <a href={demoUrl} target="_blank" rel="noreferrer" className="underline">see their page</a></>}
+        </p>
+      )}
+      {talked && (
+        <button onClick={makeDemo} disabled={making} className={`${plainButton} mt-2`}>
+          {making ? 'Making the demo (up to 2 minutes)...' : demoNote.startsWith('Sent') ? 'Send the demo again (new password)' : 'Make the demo and email the login'}
+        </button>
       )}
       {(call.transcript || call.recordingUrl) && (
         <div className="mt-3">

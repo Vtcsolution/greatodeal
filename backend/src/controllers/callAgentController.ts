@@ -2,7 +2,7 @@ import { Request, Response } from 'express';
 import { db, iso, pgConfigured } from '../config/pg';
 import { ensureFinderSchema } from '../db/finderSchema';
 import {
-  askAboutStuck, blocked, callable, callByHand, CallError, cleanNumber, countryList, daysOf, e164, getCallSettings, hook, HOOK_URL, hoursOf, hoursText, isSetUp,
+  askAboutStuck, blocked, callable, callByHand, CallError, cleanNumber, countryList, crmAccess, makeDemo, outside, saveCrm, daysOf, e164, getCallSettings, hook, HOOK_URL, hoursOf, hoursText, isSetUp,
   isWarm, leadTemp, missingWords, nextTime, OUTCOMES, parseHours, queueReady, retime, saveCallSettings, saveVoiceKey, sendInfoAgain, setup, signatureOk, takeBack, testCall, voiceKey,
 } from '../services/companyFinder/callAgent';
 import { timeZoneFor } from '../services/companyFinder/country';
@@ -21,6 +21,7 @@ const REAL = `mode IN ('auto', 'hand')`;
 async function state() {
   const s = await getCallSettings();
   const hasKey = !!(await voiceKey());
+  const crm = await crmAccess();
   const n = (
     await db().query(
       `SELECT count(*) FILTER (WHERE status = 'queued')::int AS waiting,
@@ -57,6 +58,7 @@ async function state() {
     }
   }
   return {
+    crmUrl: crm.url, crmHasKey: !!crm.key, crmReady: !!crm.url && !!crm.key,
     hasKey, hasNumber: !!s.fromNumber, fromNumber: s.fromNumber, setUp: isSetUp(s, hasKey), on: s.isOn, warmOnly: s.warmOnly, countries: countryList(s.countries).join(', '),
     callDays: daysOf(s), callHours: hoursText(hoursOf(s)), tries: s.tries, agentName: s.agentName, hookUrl: HOOK_URL, answers: !!s.inboundAgentId, shown: s.showNumber,
     ...fromRow(n), outcomes, days: perDay,
@@ -242,6 +244,46 @@ export const sendInfoEmail = async (req: Request, res: Response): Promise<void> 
   }
 };
 
+/** Connect the demo CRM: its address and the shared key. It is asked at once, so a wrong key shows here. */
+export const saveCrmLink = async (req: Request, res: Response): Promise<void> => {
+  try {
+    const url = typeof req.body?.url === 'string' ? req.body.url.trim().replace(/\/+$/, '') : '';
+    const key = typeof req.body?.key === 'string' ? req.body.key.trim() : '';
+    if (url && !/^https:\/\/[a-z0-9.-]+(:\d+)?$/i.test(url)) return fail(res, 400, 'Write the CRM address like https://crm.greatodeal.tech');
+    if (key && (key.length < 20 || key.length > 200)) return fail(res, 400, 'The shared key must be 20 letters and numbers or more.');
+    if (!url && !key) return fail(res, 400, 'Write the address or the key.');
+    await saveCrm({ url: url || undefined, key: key || undefined });
+    let message = 'Saved.';
+    const now = await crmAccess();
+    if (now.url && now.key) {
+      try {
+        await outside.crm('GET', '/ping');
+        message = 'Connected. Demos are now made and emailed by themselves.';
+      } catch (err) {
+        return res.status(400).json({ success: false, message: `Saved, but not connected: ${err instanceof Error ? err.message : 'the CRM did not answer'}`, data: await state() }) as unknown as void;
+      }
+    }
+    res.json({ success: true, message, data: await state() });
+  } catch (error) {
+    logError('saveCrmLink', error);
+    fail(res, 500, 'Could not save.');
+  }
+};
+
+/** An admin asks for the demo of one call: made (or found) in the CRM, a new password, emailed. */
+export const sendDemo = async (req: Request, res: Response): Promise<void> => {
+  try {
+    if (!isId(req.params.id)) return fail(res, 404, 'Call not found.');
+    const note = await makeDemo(Number(req.params.id), true);
+    if (note === null) return fail(res, 404, 'Call not found.');
+    const row = (await db().query('SELECT demo_url FROM company_calls WHERE id = $1', [Number(req.params.id)])).rows[0];
+    res.json({ success: true, data: { demoNote: note, demoUrl: row?.demo_url || '' } });
+  } catch (error) {
+    logError('sendDemo', error);
+    fail(res, 500, 'Could not make the demo.');
+  }
+};
+
 export const cancelCall = async (req: Request, res: Response): Promise<void> => {
   try {
     if (!isId(req.params.id)) return fail(res, 404, 'Call not found.');
@@ -293,7 +335,7 @@ export const listCalls = async (req: Request, res: Response): Promise<void> => {
           phone: (r.mode === 'inbound' ? r.from_number : r.to_number) || r.phone || '', status: r.status, mode: r.mode, callAfter: r.call_after,
           localTime: r.company_id ? localClock(r.call_after, timeZoneFor(r.country_code, r.search_lon)) : '', startedAt: r.started_at, seconds: r.seconds, outcome: r.outcome,
           summary: r.summary, nextStep: r.next_step, contactName: r.contact_name, contactEmail: r.contact_email, callbackTime: r.callback_time, transcript: r.transcript,
-          recordingUrl: r.recording_url, error: r.error, infoNote: r.info_note, leadScore: r.lead_score, leadTemp: leadTemp(r.lead_score), leadReason: r.lead_reason, tries: r.company_id ? r.tries : 1,
+          recordingUrl: r.recording_url, error: r.error, infoNote: r.info_note, demoNote: r.demo_note || '', demoUrl: r.demo_url || '', leadScore: r.lead_score, leadTemp: leadTemp(r.lead_score), leadReason: r.lead_reason, tries: r.company_id ? r.tries : 1,
         })),
       },
     });

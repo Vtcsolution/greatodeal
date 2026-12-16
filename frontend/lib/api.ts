@@ -183,6 +183,8 @@ export const callAgentApi = {
   call: (companyId: string, when: 'now' | 'best') => api.post('/calls/call', { companyId, when }),
   cancel: (id: string) => api.post(`/calls/${id}/cancel`),
   sendInfo: (id: string) => api.post(`/calls/${id}/info`),
+  sendDemo: (id: string) => api.post(`/calls/${id}/demo`, undefined, { timeout: 200000 }),
+  saveCrm: (data: { url?: string; key?: string }) => api.put('/calls/crm', data),
   list: (params: Record<string, unknown>) => api.get('/calls/list', { params }),
   publicNumber: () => api.get('/calls/number'),
 };

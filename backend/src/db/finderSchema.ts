@@ -243,6 +243,17 @@ const MIGRATIONS: Array<{ id: string; statements: string[] }> = [
     id: '005_daily_emails',
     statements: [`ALTER TABLE finder_settings ADD COLUMN daily_emails INTEGER NOT NULL DEFAULT 0`],
   },
+  {
+    // The demo CRM: after a yes on the phone the company's own demo workspace is made there and its login is emailed.
+    id: '006_demo_crm',
+    statements: [
+      `ALTER TABLE call_settings ADD COLUMN crm_url TEXT NOT NULL DEFAULT ''`,
+      `ALTER TABLE company_calls ADD COLUMN demo_sent_at TIMESTAMPTZ`,
+      `ALTER TABLE company_calls ADD COLUMN demo_note TEXT NOT NULL DEFAULT ''`,
+      `ALTER TABLE company_calls ADD COLUMN demo_url TEXT NOT NULL DEFAULT ''`,
+      `ALTER TABLE company_calls ADD COLUMN demo_tries INTEGER NOT NULL DEFAULT 0`,
+    ],
+  },
 ];
 
 let ready: Promise<void> | null = null;

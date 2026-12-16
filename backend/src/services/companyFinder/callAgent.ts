@@ -424,7 +424,33 @@ async function realPlatform(method: string, path: string, body?: unknown): Promi
   }
 }
 
+/** Asks the demo CRM (its /api/partner address) with the shared key. */
+async function realCrm(method: string, path: string, body?: unknown): Promise<any> {
+  const { url, key } = await crmAccess();
+  if (!url || !key) throw new CallError('The demo CRM is not connected yet.');
+  let res: Response;
+  try {
+    res = await fetch(`${url}/api/partner${path}`, {
+      method, headers: { 'X-Partner-Key': key, 'Content-Type': 'application/json' },
+      body: body === undefined ? undefined : JSON.stringify(body), signal: AbortSignal.timeout(150_000), // it reads their website first
+    });
+  } catch {
+    throw new CallError('The demo CRM did not answer.');
+  }
+  const text = await res.text();
+  let data: any = {};
+  try {
+    data = text ? JSON.parse(text) : {};
+  } catch {
+    data = {};
+  }
+  if (res.status === 401) throw new CallError('The demo CRM says the key is wrong. It must be the same key on both sides.');
+  if (res.status >= 400) throw new CallError(`The demo CRM said: ${String(data.detail || res.status).slice(0, 160)}`);
+  return data;
+}
+
 export const outside = {
+  crm: realCrm,
   platform: realPlatform,
   mail: (email: { to: string; subject: string; html: string; text: string; headers: Record<string, string> }) => sendPlainEmail(email),
   tell: (title: string, message: string, meta: Record<string, unknown>) => notify('new_lead', title, message, undefined, meta),
@@ -474,6 +500,36 @@ export async function saveCallSettings(patch: Partial<CallSettings>): Promise<vo
     sets.push(`${column} = $${params.length}`);
   }
   if (sets.length) await db().query(`UPDATE call_settings SET ${sets.join(', ')}, updated_at = now() WHERE id = 1`, params);
+}
+
+/* The demo CRM: its address is kept with the call settings, its shared key encrypted with the other keys. */
+const CRM_SOURCE = 'crm';
+
+export async function crmAccess(): Promise<{ url: string; key: string }> {
+  const url = String((await db().query('SELECT crm_url FROM call_settings WHERE id = 1')).rows[0]?.crm_url || '');
+  const { rows } = await db().query('SELECT secret FROM finder_keys WHERE source = $1', [CRM_SOURCE]);
+  let key = '';
+  try {
+    key = rows[0] ? decryptSecret(rows[0].secret) : '';
+  } catch {
+    key = '';
+  }
+  return { url, key };
+}
+
+export const crmReady = async () => {
+  const { url, key } = await crmAccess();
+  return !!url && !!key;
+};
+
+export async function saveCrm(input: { url?: string; key?: string }): Promise<void> {
+  if (input.url !== undefined) await db().query('UPDATE call_settings SET crm_url = $1, updated_at = now() WHERE id = 1', [input.url.replace(/\/+$/, '')]);
+  if (input.key) {
+    await db().query(
+      'INSERT INTO finder_keys (source, secret) VALUES ($1, $2) ON CONFLICT (source) DO UPDATE SET secret = EXCLUDED.secret, updated_at = now()',
+      [CRM_SOURCE, encryptSecret(input.key)]
+    );
+  }
 }
 
 export async function voiceKey(): Promise<string> {
@@ -808,6 +864,8 @@ export const leadTemp = (score: number | null | undefined): '' | 'hot' | 'warm' 
   score === null || score === undefined ? '' : score >= 70 ? 'hot' : score >= 40 ? 'warm' : 'cold';
 
 export const INFO_SUBJECT = '{company}: the details, as promised on the phone';
+const INFO_NEXT = 'Next step: we make a short free demo for {company}, so you can see it answer as your own business. Reply to this email with a day and time that suits you, and we will show it to you.';
+const INFO_NEXT_DEMO = 'Next step: your own demo for {company} is being made right now. In a few minutes you get a second email with the link and your login, so you can see it answer as your own business.';
 export const INFO_BODY = [
   'Hi {who},',
   '',
@@ -819,7 +877,7 @@ export const INFO_BODY = [
   '',
   '{noticed}Setup takes a few days and your website stays as it is.',
   '',
-  'Next step: we make a short free demo for {company}, so you can see it answer as your own business. Reply to this email with a day and time that suits you, and we will show it to you.',
+  INFO_NEXT,
   '',
   '{agent}',
   'Greatodeal',
@@ -847,11 +905,12 @@ export async function sendInfo(callId: number, row: any, call: { contactEmail: s
   const who = (call.contactName || '').trim().split(/\s+/)[0] || 'there';
   const gaps = websiteGaps(row.signals, row.business_type);
   const noticed = gaps.length ? `What I noticed on your website, and what we would add:\n${gaps.map((g) => `- ${g.add}`).join('\n')}\n\n` : '';
+  const body = (await crmReady()) ? INFO_BODY.replace(INFO_NEXT, INFO_NEXT_DEMO) : INFO_BODY;
   const fill = (text: string) => text.replace(/\{who\}/g, who).replace(/\{agent\}/g, s.agentName).replace(/\{noticed\}/g, noticed);
   const email = buildEmail(
     { name: row.name, nameProvisional: !!row.name_provisional, town: row.town || '', businessType: row.business_type || '', domainKey: row.domain_key || '', email: to,
       unsubToken: row.unsub_token || '', signals: row.signals || null },
-    { subject: fill(INFO_SUBJECT), body: fill(INFO_BODY), followUpBody: '', postalAddress: (await getSettingsRow()).postalAddress },
+    { subject: fill(INFO_SUBJECT), body: fill(body), followUpBody: '', postalAddress: (await getSettingsRow()).postalAddress },
     { kind: 'first', trackId: '', baseUrl: MAIL_BASE_URL }
   );
   try {
@@ -873,6 +932,113 @@ export async function sendInfoAgain(callId: number): Promise<string | null> {
   if (!row) return null;
   await sendInfo(callId, row, { contactEmail: call.contact_email || '', contactName: call.contact_name || '' });
   return (await db().query('SELECT info_note FROM company_calls WHERE id = $1', [callId])).rows[0]?.info_note || '';
+}
+
+/* ---------- the demo: made in the CRM, its login emailed ---------- */
+
+export const DEMO_SUBJECT = '{company}: your demo is ready';
+export const DEMO_BODY = [
+  'Hi {who},',
+  '',
+  'Your demo is ready. It is made for {company}: the assistant already answers as your business{learned}.',
+  '',
+  'Open it with one click, no password needed:',
+  '{link}',
+  '',
+  'Or sign in here: {login}',
+  'Email: {loginEmail}',
+  'Password: {password}',
+  '',
+  'What to try:',
+  '- Talk to the assistant as a customer would, by voice or chat: {page}',
+  '- In the dashboard, see how every call and message becomes a lead with a summary.',
+  '- See the bookings and the reminders it sends.',
+  '',
+  'The demo stays open for {days} days. Reply to this email with any question, or with a good time for a short call.',
+  '',
+  '{agent}',
+  'Greatodeal',
+  'https://greatodeal.com',
+].join('\n');
+
+/** What the demo's agents are told about this business: who it is, what was said on the phone, what its website lacks. */
+export function demoBrief(row: any, call: any, agentName: string): string {
+  const gaps = websiteGaps(row.signals, row.business_type);
+  return [
+    `${row.name} is one of the ${typeWords(row.business_type)} in ${[row.town, row.country].filter(Boolean).join(', ') || 'its town'}.${row.website ? ` Website: ${row.website}.` : ''}`,
+    `You are the assistant of ${row.name}. Answer its customers as its own team would: short, warm, and helpful. Take the booking or the message, with the name and phone number.`,
+    call.summary ? `This demo was asked for on a phone call with ${agentName} from Greatodeal. What was said: ${String(call.summary).slice(0, 900)}` : '',
+    gaps.length ? `What we saw on their website: ${gaps.map((g) => g.missing).join(', ')}. Show how you cover this: answer at once, day and night, and never let an enquiry wait.` : '',
+    'Never invent a price, an opening time or a service. When you do not know, say the team will confirm, and take the details.',
+  ].filter(Boolean).join('\n').slice(0, 5800);
+}
+
+/**
+ * The company asked for a demo on the phone: its own workspace is made in the CRM (trained with what we know,
+ * its website read there), and the link, email and password are emailed to it. Once per call; what happened is
+ * kept on the call (demo_note). force: an admin asked again, so a new password is made and sent.
+ */
+export async function makeDemo(callId: number, force = false): Promise<string | null> {
+  const call = (await db().query('SELECT * FROM company_calls WHERE id = $1', [callId])).rows[0];
+  if (!call || !call.company_id) return null;
+  if (call.demo_sent_at && !force) return call.demo_note;
+  const row = await loadCompany(call.company_id);
+  if (!row) return null;
+  const note = async (text: string) => {
+    await db().query('UPDATE company_calls SET demo_note = $2, demo_tries = demo_tries + 1, updated_at = now() WHERE id = $1', [callId, text.slice(0, 300)]);
+    return text.slice(0, 300);
+  };
+  const to = cleanEmail(call.contact_email || '') || cleanEmail(row.email || '');
+  if (row.unsubscribed) return note('Not sent: they asked for no more emails.');
+  if (!to) return note('Not sent: no email address we can use. Check the words of the call.');
+  const s = await getCallSettings();
+  let made: any;
+  try {
+    made = await outside.crm('POST', '/demo', {
+      name: row.name, email: to, kind: typeWords(row.business_type), city: row.town || '', country: row.country_code || row.country || '',
+      timezone: timeZoneFor(row.country_code, row.search_lon), phone: row.phone || '', website: row.website || '', contact_name: call.contact_name || '',
+      agent_name: s.agentName, brief: demoBrief(row, call, s.agentName),
+    });
+  } catch (err) {
+    return note(`Not sent: ${(err instanceof Error ? err.message : 'the demo CRM did not answer').slice(0, 200)}`);
+  }
+  if (!made?.link || !made?.password) return note('Not sent: the demo CRM gave no login.');
+  const who = (call.contact_name || '').trim().split(/\s+/)[0] || 'there';
+  const learned = made.site && !made.site.error ? ', and it has read your website' : '';
+  const values: Record<string, string> = {
+    who, agent: s.agentName, learned, link: made.link, login: made.login || '', loginEmail: made.email || to, password: made.password,
+    page: made.page || made.link, days: String(made.days || 30),
+  };
+  const fill = (text: string) => text.replace(/\{(who|agent|learned|link|login|loginEmail|password|page|days)\}/g, (_m, k) => values[k]);
+  const email = buildEmail(
+    { name: row.name, nameProvisional: !!row.name_provisional, town: row.town || '', businessType: row.business_type || '', domainKey: row.domain_key || '', email: to,
+      unsubToken: row.unsub_token || '', signals: row.signals || null },
+    { subject: fill(DEMO_SUBJECT), body: fill(DEMO_BODY), followUpBody: '', postalAddress: (await getSettingsRow()).postalAddress },
+    { kind: 'first', trackId: '', baseUrl: MAIL_BASE_URL }
+  );
+  try {
+    await outside.mail({ to, subject: email.subject, html: email.html, text: email.text, headers: email.headers });
+  } catch (err) {
+    await db().query('UPDATE company_calls SET demo_url = $2 WHERE id = $1', [callId, String(made.page || '').slice(0, 300)]);
+    return note(`Not sent: the demo is made, but the mail server said ${(err instanceof Error ? err.message : 'no').slice(0, 150)}`);
+  }
+  const done = `Sent to ${to}`;
+  await db().query('UPDATE company_calls SET demo_sent_at = now(), demo_note = $2, demo_url = $3, updated_at = now() WHERE id = $1', [callId, done, String(made.page || '').slice(0, 300)]);
+  await outside.tell(`Demo sent: ${row.name}`, [`The demo for ${row.name} is made and its login was emailed to ${to}.`, made.page && `Their page: ${made.page}`].filter(Boolean).join('\n'),
+    { companyId: String(row.id), callId: String(callId) });
+  return done;
+}
+
+/** Calls whose company was promised the details get their demo, by itself, a few at a time. Three tries each. */
+export async function demoTick(): Promise<number> {
+  if (!(await crmReady())) return 0;
+  const { rows } = await db().query(
+    `SELECT id FROM company_calls WHERE company_id IS NOT NULL AND status = 'done' AND demo_sent_at IS NULL AND demo_tries < 3
+       AND (outcome = 'interested' OR info_sent_at IS NOT NULL) ORDER BY id LIMIT 3`
+  );
+  let sent = 0;
+  for (const r of rows) if ((await makeDemo(r.id))?.startsWith('Sent')) sent += 1;
+  return sent;
 }
 
 const at = (ms: unknown): string | null => (ms ? new Date(Number(ms)).toISOString() : null);
@@ -990,10 +1156,12 @@ export async function callTick(): Promise<void> {
   working = true;
   try {
     const s = await getCallSettings();
-    if (!isSetUp(s, !!(await voiceKey()))) return;
-    if (s.isOn) await queueReady();
-    await placeDue(); // calls an admin asked for go out even when "by itself" is off
-    await askAboutStuck();
+    if (isSetUp(s, !!(await voiceKey()))) {
+      if (s.isOn) await queueReady();
+      await placeDue(); // calls an admin asked for go out even when "by itself" is off
+      await askAboutStuck();
+    }
+    await demoTick(); // demos promised on the phone are made and emailed
   } catch (err) {
     console.error('callAgent error:', err instanceof Error ? err.message : 'unknown');
   } finally {
