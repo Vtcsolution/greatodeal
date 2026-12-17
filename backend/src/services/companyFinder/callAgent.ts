@@ -716,6 +716,8 @@ export function blocked(row: any, calls: any[], s: CallSettings, byHand: boolean
   if (row.unsubscribed) return 'Asked us to stop';
   if (row.result === 'not_interested') return 'Said no';
   if (row.result === 'won') return 'Already a customer';
+  // they wrote back or a meeting is set: a person is talking to them now, so the agent does not phone by itself
+  if (!byHand && (row.result === 'replied' || row.result === 'meeting')) return row.result === 'meeting' ? 'A meeting is booked' : 'They answered by email';
   if (calls.some((c) => c.status === 'queued' || c.status === 'calling')) return 'Already in the line';
   const made = calls.filter((c) => c.status === 'done' || c.status === 'failed');
   const final = made.find((c) => FINAL_OUTCOMES.has(c.outcome));
@@ -886,7 +888,7 @@ export async function placeDue(now: Date = new Date()): Promise<number> {
   let started = 0;
   for (const row of rows) {
     if (started >= PER_ROUND) break;
-    if (row.do_not_call || row.unsubscribed || row.result === 'not_interested') {
+    if (row.do_not_call || row.unsubscribed || row.result === 'not_interested' || row.result === 'won') {
       await db().query(`UPDATE company_calls SET status = 'cancelled', updated_at = now() WHERE id = $1`, [row.call_id]);
       continue;
     }

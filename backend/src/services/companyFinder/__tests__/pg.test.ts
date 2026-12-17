@@ -239,7 +239,7 @@ test('PostgreSQL storage', async (t) => {
     assert.equal(after.first_opened_at.toISOString(), '2026-03-03T11:00:00.000Z');
     assert.equal(after.clicks, 1);
     const emailed = await listEmailedRows('all', '', 1, 50);
-    assert.deepEqual(emailed.stats, { sent: 2, opened: 1, clicked: 1, replied: 0 });
+    assert.deepEqual(emailed.stats, { sent: 2, opened: 1, clicked: 1, replied: 0, won: 0 });
     assert.equal((await listEmailedRows('opened_no_reply', '', 1, 50)).total, 1);
     assert.equal((await listEmailedRows('not_opened', '', 1, 50)).total, 1);
   });
@@ -265,7 +265,9 @@ test('PostgreSQL storage', async (t) => {
     const waiting = await one(`SELECT * FROM companies WHERE stage = 'emailed' AND follow_up_state = 'queued'`);
     assert.ok(waiting);
     // A colleague answers from the company's own domain, in other letter case.
-    await markCompanyReplied(`Reception@${String(waiting.domain_key).toUpperCase()}`, new Date());
+    const who = await markCompanyReplied(`Reception@${String(waiting.domain_key).toUpperCase()}`, new Date());
+    assert.deepEqual(who.map((c: any) => c.id), [Number(waiting.id)], 'the company is named, so the bell can say who replied and open its conversation');
+    assert.deepEqual(await markCompanyReplied(`Reception@${String(waiting.domain_key)}`, new Date()), [], 'a second email from them does not mark it again');
     const after = await one('SELECT * FROM companies WHERE id = $1', [waiting.id]);
     assert.equal(after.result, 'replied');
     assert.equal(after.follow_up_state, 'none');
@@ -275,7 +277,11 @@ test('PostgreSQL storage', async (t) => {
     // The admin can also set the result by hand.
     assert.equal(await setResultRow(String(waiting.id), 'meeting'), true);
     assert.equal((await one('SELECT result FROM companies WHERE id = $1', [waiting.id])).result, 'meeting');
-    assert.equal(await setResultRow(ids[3], 'won'), false, 'only emailed companies have a result');
+    // a deal closed on the phone or on WhatsApp, before any email: it can be marked as won too, and undone
+    assert.equal(await setResultRow(ids[3], 'won'), true);
+    assert.equal((await one('SELECT result FROM companies WHERE id = $1', [ids[3]])).result, 'won');
+    assert.equal(await setResultRow(ids[3], 'waiting'), true);
+    assert.equal(await setResultRow('999999', 'won'), false, 'no such company');
   });
 
   await t.test('unsubscribe: one click, cancels what is queued, and the company can never be deleted or emailed', async () => {

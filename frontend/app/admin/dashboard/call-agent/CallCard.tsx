@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { Mail } from 'lucide-react';
-import { callAgentApi } from '@/lib/api';
+import { callAgentApi, companyFinderApi } from '@/lib/api';
 import { plainButton, when } from '../find-companies/shared';
 
 export interface CallRow {
@@ -34,6 +34,7 @@ export interface CallRow {
   demoUrl?: string;
   demoState?: string;
   hasDemo?: boolean;
+  result?: string;
   demoActivity?: { kind: string; text: string; at: string }[];
   demoActivityTotal?: number;
   demoSendAt?: string | null;
@@ -133,6 +134,7 @@ export default function CallCard({ call, demoFirst = false }: { call: CallRow; d
   const fact = (label: string, value: string, wide = false) =>
     value ? <div className={wide ? 'sm:col-span-2' : ''}><span className="text-[#b3ae9f]">{label}: </span><span className="text-[#f6f4ee]">{value}</span></div> : null;
 
+  const [won, setWon] = useState(call.result === 'won');
   const demoBox = (
     <>
       {(d.demoNote || d.demoState) && (
@@ -222,6 +224,18 @@ export default function CallCard({ call, demoFirst = false }: { call: CallRow; d
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
+          {call.companyId && (
+            <button
+              onClick={async () => {
+                const next = won ? 'waiting' : 'won';
+                try { await companyFinderApi.setResult(call.companyId, next); setWon(!won); } catch { /* stays as it was */ }
+              }}
+              className={`${plainButton} ${won ? '!border-[#8fd18c] !bg-[#8fd18c] !text-[#10140f]' : ''}`}
+              title={won ? 'Press to undo' : 'They became a customer: no more automatic calls or follow-up emails'}
+            >
+              {won ? 'Deal closed' : 'Mark deal closed'}
+            </button>
+          )}
           {call.companyId && (
             <Link href={`/admin/dashboard/conversation/${call.companyId}`} className={`${plainButton} !border-[#8fd18c] !text-[#8fd18c]`}><Mail className="w-4 h-4" /> Emails</Link>
           )}

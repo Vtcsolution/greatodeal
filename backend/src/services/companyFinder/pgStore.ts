@@ -314,7 +314,8 @@ const EMAILED_FILTERS: Record<string, string> = {
   not_opened: 'AND opens = 0',
   clicked: 'AND clicks > 0',
   opened_no_reply: `AND opens > 0 AND result = 'waiting'`,
-  replied: `AND result <> 'waiting'`,
+  replied: `AND result IN ('replied', 'meeting')`,
+  won: `AND result = 'won'`,
 };
 
 export async function listEmailedRows(filter: string, q: string, page: number, pageSize: number) {
@@ -329,7 +330,8 @@ export async function listEmailedRows(filter: string, q: string, page: number, p
       `SELECT count(*)::int AS sent,
               count(*) FILTER (WHERE opens > 0)::int AS opened,
               count(*) FILTER (WHERE clicks > 0)::int AS clicked,
-              count(*) FILTER (WHERE result <> 'waiting')::int AS replied
+              count(*) FILTER (WHERE result IN ('replied', 'meeting', 'won'))::int AS replied,
+              count(*) FILTER (WHERE result = 'won')::int AS won
        FROM companies WHERE stage = 'emailed'`
     )
   ).rows[0];
@@ -364,7 +366,7 @@ export async function setResultRow(id: string, result: string): Promise<boolean>
        follow_up_state = CASE WHEN $2 <> 'waiting' AND follow_up_state IN ('queued', 'failed') THEN 'none' ELSE follow_up_state END,
        follow_up_at = CASE WHEN $2 <> 'waiting' AND follow_up_state IN ('queued', 'failed') THEN NULL ELSE follow_up_at END,
        updated_at = now()
-     WHERE id = $1 AND stage = 'emailed'`,
+     WHERE id = $1`,
     [Number(id), result]
   );
   return rowCount === 1;

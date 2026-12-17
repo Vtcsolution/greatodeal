@@ -445,7 +445,7 @@ export const listCalls = async (req: Request, res: Response): Promise<void> => {
     const total = (await db().query(`SELECT count(*)::int AS n FROM company_calls k WHERE ${where}`, params)).rows[0].n as number;
     const order = show === 'line' ? 'k.call_after, k.id' : `${TEMPS[temp] ? 'k.lead_score DESC, ' : ''}COALESCE(k.started_at, k.created_at) DESC, k.id DESC`;
     const { rows } = await db().query(
-      `SELECT k.*, c.name, c.town, c.country, c.country_code, c.website, c.phone,
+      `SELECT k.*, c.name, c.town, c.country, c.country_code, c.website, c.phone, c.result,
               (SELECT s.lon FROM company_searches s WHERE s.id = c.search_id) AS search_lon,
               (SELECT count(*)::int FROM company_calls p WHERE p.company_id = k.company_id AND p.id <= k.id AND p.status IN ('done', 'failed', 'calling')) AS tries
        FROM company_calls k LEFT JOIN companies c ON c.id = k.company_id
@@ -458,7 +458,7 @@ export const listCalls = async (req: Request, res: Response): Promise<void> => {
       data: {
         total, page, pages: Math.max(1, Math.ceil(total / pageSize)), crmReady: await crmReady(),
         items: rows.map((r) => ({
-          id: String(r.id), companyId: r.company_id ? String(r.company_id) : '',
+          id: String(r.id), companyId: r.company_id ? String(r.company_id) : '', result: r.result || '',
           name: r.company_id ? r.name : r.mode === 'inbound' ? 'Call to us' : 'Test call to your phone',
           town: r.town || '', country: r.country || '', website: r.website || '',
           phone: (r.mode === 'inbound' ? r.from_number : r.to_number) || r.phone || '', status: r.status, mode: r.mode, callAfter: r.call_after,

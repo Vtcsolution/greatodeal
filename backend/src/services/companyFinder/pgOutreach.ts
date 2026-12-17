@@ -333,20 +333,22 @@ export async function sendQueueTick(mailer: Mailer = realMailer, at?: Date): Pro
  * Called by the inbox reader for every new inbox message: a reply from a
  * company we emailed marks it "replied" and cancels its follow-up.
  */
-export async function markCompanyReplied(fromAddress: string, when: Date): Promise<void> {
+export async function markCompanyReplied(fromAddress: string, when: Date): Promise<Array<{ id: number; name: string }>> {
   const email = fromAddress.trim().toLowerCase();
   const domain = (email.split('@')[1] || '').replace(/^www\./, '');
-  if (!domain) return;
+  if (!domain) return [];
   // A colleague answering from the company's own domain counts too (not for gmail and the like).
   const ownDomain = isFreeMailDomain(domain) ? '' : domain;
-  await db().query(
+  const { rows } = await db().query(
     `UPDATE companies SET result = 'replied', replied_at = $3::timestamptz,
        follow_up_state = CASE WHEN follow_up_state IN ('queued', 'failed') THEN 'none' ELSE follow_up_state END,
        follow_up_at = CASE WHEN follow_up_state IN ('queued', 'failed') THEN NULL ELSE follow_up_at END,
        updated_at = now()
-     WHERE stage = 'emailed' AND result = 'waiting' AND (lower(email) = $1 OR ($2 <> '' AND domain_key = $2))`,
+     WHERE stage = 'emailed' AND result = 'waiting' AND (lower(email) = $1 OR ($2 <> '' AND domain_key = $2))
+     RETURNING id, name`,
     [email, ownDomain, iso(when)]
   );
+  return rows.map((r) => ({ id: Number(r.id), name: String(r.name || 'A company') }));
 }
 
 /* ---------- autopilot ---------- */

@@ -1,3 +1,4 @@
+import { isFreeMailDomain } from './emailPicker';
 import { db } from '../../config/pg';
 import { sendPlainEmail } from '../../utils/emailService';
 import MailMessage from '../../models/MailMessage';
@@ -13,11 +14,17 @@ export interface ThreadItem { side: 'us' | 'them'; kind: string; from: string; t
 const KINDS: Record<string, string> = { first: 'First email', followup: 'Follow-up', info: 'Details after the call', demo: 'Demo email', reply: 'Your reply', them: 'Their email' };
 
 /** Their emails, read from the mailbox. Swapped for a fake in tests. */
-async function realInbox(addresses: string[]): Promise<Array<{ from: string; subject: string; text: string; at: Date | null }>> {
+async function realInbox(addresses: string[], domain = ''): Promise<Array<{ from: string; subject: string; text: string; at: Date | null }>> {
   const found: Array<{ from: string; subject: string; text: string; at: Date | null }> = [];
-  for (const from of addresses) {
-    const rows = await MailMessage.find({ folder: 'inbox', from }).sort({ date: -1 }).limit(50).lean();
+  const seen = new Set<string>();
+  // a colleague writing from the company's own domain belongs to the conversation too; Junk is read as well
+  const senders: any[] = [...addresses, ...(domain ? [new RegExp(`@${domain.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`, 'i')] : [])];
+  for (const who of senders) {
+    const rows = await MailMessage.find({ folder: { $in: ['inbox', 'spam'] }, from: who }).sort({ date: -1 }).limit(50).lean();
     for (const m of rows as any[]) {
+      if (seen.has(String(m._id))) continue;
+      seen.add(String(m._id));
+      const from = String(m.from || '');
       found.push({ from, subject: m.subject || '', text: m.textBody || String(m.htmlBody || '').replace(/<style[\s\S]*?<\/style>/gi, '').replace(/<br\s*\/?>|<\/p>|<\/div>/gi, '\n').replace(/<[^>]+>/g, ''), at: m.date ? new Date(m.date) : null });
     }
   }
@@ -61,7 +68,7 @@ export async function companyThread(companyId: number): Promise<{ company: { id:
   const addresses = [...new Set([c.email, ...calls.rows.map((k) => k.contact_email), ...items.map((i) => i.to)].map((a) => cleanEmail(String(a || '')) || '').filter(Boolean).map((a) => a.toLowerCase()))];
   let theirs: Awaited<ReturnType<typeof realInbox>> = [];
   try {
-    theirs = await threadOutside.inbox(addresses);
+    theirs = await threadOutside.inbox(addresses, c.domain_key && !isFreeMailDomain(String(c.domain_key)) ? String(c.domain_key) : '');
   } catch {
     theirs = []; // the mailbox could not be read: our side is still shown
   }

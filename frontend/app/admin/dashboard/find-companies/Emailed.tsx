@@ -13,6 +13,7 @@ const FILTERS = [
   { id: 'clicked', label: 'Clicked' },
   { id: 'opened_no_reply', label: 'Opened but no reply' },
   { id: 'replied', label: 'Replied' },
+  { id: 'won', label: 'Won' },
 ];
 
 const RESULTS = [
@@ -45,7 +46,7 @@ function FollowUp({ row, onRetry }: { row: CompanyRow; onRetry: () => void }) {
 export default function Emailed({ startFilter = 'all' }: { startFilter?: string }) {
   const [rows, setRows] = useState<CompanyRow[]>([]);
   const [total, setTotal] = useState(0);
-  const [stats, setStats] = useState({ sent: 0, opened: 0, clicked: 0, replied: 0 });
+  const [stats, setStats] = useState({ sent: 0, opened: 0, clicked: 0, replied: 0, won: 0 });
   const [filter, setFilter] = useState(startFilter);
   const [query, setQuery] = useState('');
   const [appliedQuery, setAppliedQuery] = useState('');
@@ -97,6 +98,7 @@ export default function Emailed({ startFilter = 'all' }: { startFilter?: string 
     { label: 'Opened', value: String(stats.opened), note: percent(stats.opened, stats.sent) },
     { label: 'Clicked', value: String(stats.clicked), note: percent(stats.clicked, stats.sent) },
     { label: 'Replied', value: String(stats.replied), note: percent(stats.replied, stats.sent) },
+    { label: 'Deals won', value: String(stats.won || 0), note: percent(stats.won || 0, stats.sent) },
   ];
 
   return (

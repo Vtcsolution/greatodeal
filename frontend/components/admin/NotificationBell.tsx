@@ -52,7 +52,10 @@ export default function NotificationBell() {
     setOpen(false);
     // a demo waiting for the OK opens Demos, a call opens Calls, the rest opens the activity list
     const meta = n.meta || {};
-    router.push(meta.page === 'demos' || n.title.startsWith('Demo ready') ? '/admin/dashboard/demos' : meta.callId ? '/admin/dashboard/calls' : '/admin/dashboard/activity');
+    // a company's reply opens the conversation with it, a new email opens the mailbox
+    router.push(meta.page === 'demos' || n.title.startsWith('Demo ready') ? '/admin/dashboard/demos' : meta.callId ? '/admin/dashboard/calls'
+      : meta.companyId ? `/admin/dashboard/conversation/${meta.companyId}` : n.type === 'new_mail' ? '/admin/dashboard/mailbox'
+      : '/admin/dashboard/activity');
   };
 
   return (

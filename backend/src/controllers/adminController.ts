@@ -150,6 +150,15 @@ export const getBusinessOverview = async (_req: Request, res: Response): Promise
     const EmailLog = (await import('../models/EmailLog')).default;
     const Project = (await import('../models/Project')).default;
 
+    // companies from Find companies that were marked as won count as closed deals too
+    let wonCompanies = 0;
+    try {
+      const { pgConfigured, db } = await import('../config/pg');
+      if (pgConfigured()) wonCompanies = Number((await db().query(`SELECT count(*)::int AS n FROM companies WHERE result = 'won'`)).rows[0]?.n) || 0;
+    } catch {
+      wonCompanies = 0; // the tables are not there yet: the dashboard still loads
+    }
+
     const twelveMonthsAgo = new Date();
     twelveMonthsAgo.setMonth(twelveMonthsAgo.getMonth() - 11);
     twelveMonthsAgo.setDate(1);
@@ -229,7 +238,7 @@ export const getBusinessOverview = async (_req: Request, res: Response): Promise
           total: totalLeads,
           new: newLeads,
           replied: repliedLeads,
-          closedDeals,
+          closedDeals: closedDeals + wonCompanies, // website leads marked closed, and found companies marked as won
           byStatus: byLeadStatus.map((s: any) => ({ status: s._id, count: s.count })),
           bySource: bySource.map((s: any) => ({ source: s._id, count: s.count })),
         },

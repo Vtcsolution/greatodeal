@@ -174,7 +174,7 @@ test('endpoints over HTTP', async (t) => {
 
     await new Promise((resolve) => setTimeout(resolve, 150)); // the open is counted after the picture is answered
     const emailed = await call('GET', '/api/companies/emailed?filter=clicked');
-    assert.deepEqual(emailed.json.data.stats, { sent: 1, opened: 1, clicked: 1, replied: 0 });
+    assert.deepEqual(emailed.json.data.stats, { sent: 1, opened: 1, clicked: 1, replied: 0, won: 0 });
     assert.equal(emailed.json.data.rows[0].opens, 1);
     assert.equal(emailed.json.data.rows[0].clicks, 3);
     assert.equal(emailed.json.data.rows[0].followUpState, 'queued');

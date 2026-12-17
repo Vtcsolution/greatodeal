@@ -74,7 +74,7 @@ const processFolder = async (client: ImapFlow, config: FolderConfig): Promise<vo
 
   const range = `${lastUid + 1}:*`;
   const messages: FetchMessageObject[] = [];
-  for await (const msg of client.fetch(range, { envelope: true, source: true, uid: true })) {
+  for await (const msg of (client as any).fetch(range, { envelope: true, source: true, uid: true }, { uid: true })) { // the range is in UIDs: without this, mail is missed once anything was ever deleted
     messages.push(msg);
   }
 
@@ -115,13 +115,28 @@ const processFolder = async (client: ImapFlow, config: FolderConfig): Promise<vo
       });
 
       // "Find companies": a reply from a company we emailed marks it as replied.
-      if (key === 'inbox' && fromAddr && pgConfigured()) {
-        await markCompanyReplied(fromAddr, date instanceof Date ? date : new Date(date)).catch((err) => console.error('Company reply check error:', err?.message || err));
+      // A reply that fell into Junk counts too.
+      let companies: Array<{ id: number; name: string }> = [];
+      if ((key === 'inbox' || key === 'spam') && fromAddr && pgConfigured()) {
+        companies = await markCompanyReplied(fromAddr, date instanceof Date ? date : new Date(date)).catch((err) => {
+          console.error('Company reply check error:', err?.message || err);
+          return [];
+        });
       }
+      const ours = !!IMAP_USER && fromAddr === IMAP_USER.toLowerCase(); // our own form emails land in our own inbox: the form already told the admin
 
       if (!isBackfill) emitToAdmins('mail:new', { folder: key, id: mailDoc._id, from: fromAddr, subject, date });
 
-      if (key === 'inbox' && contact && contact.status !== 'replied') {
+      if (companies.length && !isBackfill) {
+        // a company we emailed wrote back: said by name, and the bell opens the conversation with it
+        for (const c of companies) {
+          await notify('email_replied', `${c.name} replied to your email`, `"${subject}" from ${fromAddr}. Open it to read and answer.`, undefined, { companyId: String(c.id), subject, from: fromAddr });
+        }
+        sendWhatsAppAlert(`📧 *${companies[0].name}* replied to your email\nSubject: ${subject}\nFrom: ${fromAddr}`);
+      } else if (ours) {
+        // nothing: the admin was already told when the form was sent
+      } else if (key === 'inbox' && contact) {
+        // every answer of a lead is said, also after the admin has written back to them
         contact.status = 'replied';
         contact.repliedAt = date instanceof Date ? date : new Date(date);
         contact.followUpEnabled = false;

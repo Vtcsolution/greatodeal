@@ -51,7 +51,8 @@ app.use('/api/calls/hook', express.raw({ type: '*/*', limit: '5mb' }), callHookR
 app.use(express.json({ limit: '10mb' }));
 app.use(express.urlencoded({ extended: true, limit: '10mb' }));
 
-const limiter = rateLimit({ windowMs: 15 * 60 * 1000, max: 200 });
+// Reading is allowed often (the admin pages refresh themselves every few seconds, in several tabs); writing stays tight.
+const limiter = rateLimit({ windowMs: 15 * 60 * 1000, max: (req) => (req.method === 'GET' ? 3000 : 200) });
 app.use('/api/', limiter);
 
 app.use('/uploads', express.static(path.join(__dirname, '../uploads')));
