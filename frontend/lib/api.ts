@@ -86,6 +86,8 @@ export const followUpApi = {
 };
 
 export const mailboxApi = {
+  status: () => api.get('/mailbox/status'),
+  check: () => api.post('/mailbox/check'),
   getFolderCounts: () => api.get('/mailbox/folders'),
   getFolderMessages: (folder: string, params?: Record<string, unknown>) => api.get(`/mailbox/folders/${folder}`, { params }),
   getMessage: (id: string) => api.get(`/mailbox/message/${id}`),

@@ -13,6 +13,52 @@ const FOLDERS: { key: MailFolder; label: string; icon: typeof Inbox }[] = [
   { key: 'trash', label: 'Trash', icon: Trash2 },
 ];
 
+interface ReaderStatus {
+  enabled: boolean;
+  account: string;
+  checking: boolean;
+  lastTryAt: string | null;
+  lastOkAt: string | null;
+  lastError: string;
+  failingSince: string | null;
+  lastNew: number;
+  savedSinceStart: number;
+  saveErrors: number;
+}
+
+function ago(iso: string | null): string {
+  if (!iso) return 'not yet';
+  const min = Math.round((Date.now() - new Date(iso).getTime()) / 60000);
+  if (min < 1) return 'just now';
+  if (min < 60) return `${min} min ago`;
+  const h = Math.round(min / 60);
+  return h < 48 ? `${h} h ago` : `${Math.round(h / 24)} days ago`;
+}
+
+/** One line that says whether replies are coming in, and what is wrong when they are not. */
+function ReaderLine({ reader }: { reader: ReaderStatus }) {
+  const failing = !reader.enabled || !!reader.failingSince;
+  if (failing) {
+    return (
+      <div className="mb-6 rounded-2xl border border-red-400/40 bg-red-500/10 p-4 text-sm text-red-100">
+        <p className="font-semibold text-red-200 mb-1">Replies are not coming in</p>
+        <p>{reader.lastError}</p>
+        <p className="mt-1 text-red-100/70">
+          Mailbox: {reader.account || 'not set'} · last worked: {ago(reader.lastOkAt)} · last try: {ago(reader.lastTryAt)}
+        </p>
+      </div>
+    );
+  }
+  return (
+    <div className="mb-6 rounded-2xl border border-white/10 bg-[#161616] px-4 py-3 text-sm text-white/60">
+      <span className="text-[#6EE7B7] font-medium">Mail is read every 2 minutes.</span>{' '}
+      Mailbox: {reader.account} · last check: {ago(reader.lastOkAt)}
+      {reader.lastOkAt ? ` · ${reader.lastNew} new` : ''}
+      {reader.lastError && <span className="block mt-1 text-amber-200">{reader.lastError}</span>}
+    </div>
+  );
+}
+
 export default function MailboxPage() {
   const [folder, setFolder] = useState<MailFolder>('inbox');
   const [messages, setMessages] = useState<MailMessage[]>([]);
@@ -22,6 +68,12 @@ export default function MailboxPage() {
   const [search, setSearch] = useState('');
   const [sentStats, setSentStats] = useState<{ totalSent: number; totalOpened: number } | null>(null);
   const { notifications } = useNotifications();
+  const [reader, setReader] = useState<ReaderStatus | null>(null);
+  const [checking, setChecking] = useState(false);
+
+  const loadReader = useCallback(() => {
+    mailboxApi.status().then(res => setReader(res.data.data || null)).catch(() => {});
+  }, []);
 
   const loadCounts = useCallback(() => {
     mailboxApi.getFolderCounts().then(res => setCounts(res.data.data || {})).catch(() => {});
@@ -39,6 +91,23 @@ export default function MailboxPage() {
   }, []);
 
   useEffect(() => { loadCounts(); }, [loadCounts]);
+  useEffect(() => {
+    loadReader();
+    const timer = setInterval(loadReader, 60000);
+    return () => clearInterval(timer);
+  }, [loadReader]);
+
+  // Reads the mailbox now, then shows what came in
+  const checkNow = async () => {
+    setChecking(true);
+    try {
+      const res = await mailboxApi.check();
+      setReader(res.data.data || null);
+    } catch { loadReader(); }
+    loadMessages(folder, search);
+    loadCounts();
+    setChecking(false);
+  };
   useEffect(() => { loadMessages(folder, search); setSelected(null); }, [folder]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Refresh the list whenever a real-time "new mail" style notification arrives
@@ -85,11 +154,13 @@ export default function MailboxPage() {
           <h1 className="text-xl sm:text-2xl font-bold text-white mb-1">Mailbox</h1>
           <p className="text-white/50 text-sm">Inbox, Sent, Spam &amp; Trash for your connected mail account.</p>
         </div>
-        <button onClick={() => { loadMessages(folder, search); loadCounts(); }}
-          className="flex items-center gap-2 px-4 py-2 bg-[#161616] border border-white/10 rounded-xl text-sm text-white/60 hover:text-white hover:border-[#6EE7B7] transition-all">
-          <RefreshCw className="w-3.5 h-3.5" />Refresh
+        <button onClick={checkNow} disabled={checking}
+          className="flex items-center gap-2 px-4 py-2 bg-[#161616] border border-white/10 rounded-xl text-sm text-white/60 hover:text-white hover:border-[#6EE7B7] transition-all disabled:opacity-60">
+          <RefreshCw className={`w-3.5 h-3.5 ${checking ? 'animate-spin' : ''}`} />{checking ? 'Checking' : 'Check for new email'}
         </button>
       </div>
+
+      {reader && <ReaderLine reader={reader} />}
 
       <div className="grid lg:grid-cols-[200px_1fr_1fr] gap-4 sm:gap-6">
         {/* Folder list */}

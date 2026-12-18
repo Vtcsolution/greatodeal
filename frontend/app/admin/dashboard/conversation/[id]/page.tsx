@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import { ArrowLeft, Loader2, Send } from 'lucide-react';
-import { companyFinderApi } from '@/lib/api';
+import { companyFinderApi, mailboxApi } from '@/lib/api';
 import { apiMessage, errorBox, panel, plainButton, primaryButton, when } from '../../find-companies/shared';
 
 interface Item { side: 'us' | 'them'; kind: string; from: string; to: string; subject: string; text: string; at: string | null; opens?: number }
@@ -20,6 +20,7 @@ export default function ConversationPage() {
   const [subject, setSubject] = useState('');
   const [body, setBody] = useState('');
   const [busy, setBusy] = useState(false);
+  const [checking, setChecking] = useState(false);
   const [error, setError] = useState('');
   const [note, setNote] = useState('');
   const started = useRef(false);
@@ -49,6 +50,28 @@ export default function ConversationPage() {
     const timer = setInterval(load, 60000);
     return () => clearInterval(timer);
   }, [load]);
+
+  // Reads the mailbox now (not only the saved emails), then shows the conversation again
+  const checkNow = async () => {
+    setChecking(true);
+    setError('');
+    setNote('');
+    try {
+      const before = t?.items.filter((m) => m.side === 'them').length || 0;
+      const r = (await mailboxApi.check()).data.data as { enabled: boolean; failingSince: string | null; lastError: string };
+      const thread = (await companyFinderApi.mail(id)).data.data as Thread;
+      take(thread);
+      if (!r.enabled || r.failingSince) setError(`Replies are not coming in: ${r.lastError}`);
+      else {
+        const now = thread.items.filter((m) => m.side === 'them').length;
+        setNote(now > before ? 'A new email from them is shown above.' : 'Checked the mailbox: no new email from them.');
+      }
+    } catch (err) {
+      setError(apiMessage(err, 'Could not check the mailbox.'));
+    } finally {
+      setChecking(false);
+    }
+  };
 
   const send = async () => {
     setBusy(true);
@@ -111,7 +134,7 @@ export default function ConversationPage() {
                 <button onClick={send} disabled={busy || !to.trim() || !subject.trim() || !body.trim()} className={primaryButton}>
                   {busy ? <Loader2 className="w-4 h-4 animate-spin" /> : <Send className="w-4 h-4" />} {busy ? 'Sending' : 'Send the email'}
                 </button>
-                <button onClick={load} disabled={busy} className={plainButton}>Check for new emails</button>
+                <button onClick={checkNow} disabled={busy || checking} className={plainButton}>{checking ? 'Checking the mailbox' : 'Check for new emails'}</button>
                 {note && <span className="text-[16px] text-[#8fd18c]">{note}</span>}
               </div>
             </div>
