@@ -2,6 +2,7 @@ import { db, pgConfigured } from '../../config/pg';
 import { ensureFinderSchema } from '../../db/finderSchema';
 import { autopilotTick } from './autopilot';
 import { callTick, demoActivityTick } from './callAgent';
+import { dealTick } from './dealDesk';
 import { sendQueueTick } from './pgOutreach';
 import { siteReadTick } from './siteWorker';
 
@@ -18,6 +19,8 @@ const AUTOPILOT_EVERY_MS = 5 * 60 * 1000;
 const CALLS_EVERY_MS = 5 * 60 * 1000;
 // What companies do in their demos is read every minute, so the admin hears of it while they are still there.
 const DEMO_ACTIVITY_EVERY_MS = 60 * 1000;
+// Deal desk: answers are written and sent, and quiet deals nudged, within a minute.
+const DEALS_EVERY_MS = 60 * 1000;
 
 let started = false;
 
@@ -41,6 +44,7 @@ export function startCompanyFinderWorkers(): void {
   setInterval(safely(autopilotTick, 'autopilot'), AUTOPILOT_EVERY_MS);
   setInterval(safely(callTick, 'call agent'), CALLS_EVERY_MS);
   setInterval(safely(async () => { await demoActivityTick(); }, 'demo activity'), DEMO_ACTIVITY_EVERY_MS);
+  setInterval(safely(() => dealTick(), 'deal desk'), DEALS_EVERY_MS);
   ensureFinderSchema(db())
     .then(() => console.log('Find companies: PostgreSQL tables are ready.'))
     .catch((err) => console.error('Find companies: PostgreSQL is not reachable:', err instanceof Error ? err.message : 'unknown'));

@@ -3,7 +3,7 @@
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useAdmin } from '@/context/AdminContext';
-import { LayoutDashboard, FileText, PlusCircle, MessageSquare, User, LogOut, X, BarChart3, Zap, Inbox, Activity, Briefcase, Image as ImageIcon, Tag, Linkedin, Users, Shield, UserCog, PenSquare, Building2, MailCheck, UserPlus, PhoneCall, PhoneIncoming } from 'lucide-react';
+import { LayoutDashboard, FileText, PlusCircle, MessageSquare, User, LogOut, X, BarChart3, Zap, Inbox, Activity, Briefcase, Image as ImageIcon, Tag, Linkedin, Users, Shield, UserCog, PenSquare, Building2, MailCheck, UserPlus, PhoneCall, PhoneIncoming, Handshake } from 'lucide-react';
 
 // operatorVisible: shown to restricted "operator" accounts. Everything else (blog, Work,
 // Pricing, Analytics, Team) is full-admin only — the backend enforces this
@@ -33,6 +33,7 @@ export const navGroups = [
       { href: '/admin/dashboard/chats', icon: MessageSquare, label: 'AI Chats', operatorVisible: true },
       { href: '/admin/dashboard/emails', icon: UserPlus, label: 'Website Leads', operatorVisible: true },
       { href: '/admin/dashboard/find-companies', icon: Building2, label: 'Find Companies', operatorVisible: false },
+      { href: '/admin/dashboard/replies', icon: Handshake, label: 'Replies & Deals', operatorVisible: false },
       { href: '/admin/dashboard/emailed-companies', icon: MailCheck, label: 'Emailed Companies', operatorVisible: false },
       { href: '/admin/dashboard/followups', icon: Zap, label: 'Follow-Up Automation', operatorVisible: true },
       { href: '/admin/dashboard/projects', icon: Briefcase, label: 'Projects', operatorVisible: true },

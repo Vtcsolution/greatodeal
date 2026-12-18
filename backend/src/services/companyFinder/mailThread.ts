@@ -99,5 +99,7 @@ export async function sendReply(companyId: number, to: string, subject: string, 
     return `Not sent: the mail server said ${(err instanceof Error ? err.message : 'no').slice(0, 180)}`;
   }
   await logMail(companyId, 'reply', address, subject.trim(), body.trim());
+  // they are answered: an answer the AI wrote and that has not gone yet is not sent as well
+  await db().query(`UPDATE deal_answers SET state = 'skipped', send_at = NULL, error = 'You answered yourself.' WHERE company_id = $1 AND state IN ('drafting', 'ready')`, [companyId]);
   return '';
 }

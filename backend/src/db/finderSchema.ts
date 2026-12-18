@@ -306,6 +306,51 @@ const MIGRATIONS: Array<{ id: string; statements: string[] }> = [
       `ALTER TABLE call_settings ADD COLUMN demo_seen INTEGER NOT NULL DEFAULT 0`,
     ],
   },
+  {
+    // Deal desk: every reply of a company gets an answer written by the AI at once (sent by itself or by
+    // the admin), and a deal that goes quiet gets a short nudge. their_message_id keeps one answer per email.
+    id: '011_deal_desk',
+    statements: [
+      `CREATE TABLE deal_answers (
+        id INTEGER GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+        company_id INTEGER NOT NULL REFERENCES companies (id) ON DELETE CASCADE,
+        kind TEXT NOT NULL DEFAULT 'answer' CHECK (kind IN ('answer', 'nudge')),
+        their_message_id TEXT NOT NULL DEFAULT '',
+        their_from TEXT NOT NULL DEFAULT '',
+        their_subject TEXT NOT NULL DEFAULT '',
+        their_text TEXT NOT NULL DEFAULT '',
+        their_at TIMESTAMPTZ,
+        intent TEXT NOT NULL DEFAULT '',
+        summary TEXT NOT NULL DEFAULT '',
+        to_address TEXT NOT NULL DEFAULT '',
+        subject TEXT NOT NULL DEFAULT '',
+        body TEXT NOT NULL DEFAULT '',
+        whatsapp TEXT NOT NULL DEFAULT '',
+        state TEXT NOT NULL DEFAULT 'drafting' CHECK (state IN ('drafting', 'ready', 'sent', 'skipped', 'failed')),
+        tries INTEGER NOT NULL DEFAULT 0,
+        hold BOOLEAN NOT NULL DEFAULT false,
+        send_at TIMESTAMPTZ,
+        sent_at TIMESTAMPTZ,
+        error TEXT NOT NULL DEFAULT '',
+        created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+      )`,
+      `CREATE INDEX deal_answers_company_ix ON deal_answers (company_id)`,
+      `CREATE UNIQUE INDEX deal_answers_message_ux ON deal_answers (company_id, their_message_id) WHERE their_message_id <> ''`,
+      `CREATE TABLE deal_settings (
+        id INTEGER PRIMARY KEY DEFAULT 1 CHECK (id = 1),
+        auto_send BOOLEAN NOT NULL DEFAULT true,
+        delay_min INTEGER NOT NULL DEFAULT 5,
+        booking_link TEXT NOT NULL DEFAULT '',
+        whatsapp TEXT NOT NULL DEFAULT '923011060841',
+        offer TEXT NOT NULL DEFAULT '',
+        signer TEXT NOT NULL DEFAULT 'Zia Shafique',
+        nudges INTEGER NOT NULL DEFAULT 2,
+        nudge_days INTEGER NOT NULL DEFAULT 2
+      )`,
+      `INSERT INTO deal_settings (id) VALUES (1)`,
+      `ALTER TABLE companies ADD COLUMN deal_nudges INTEGER NOT NULL DEFAULT 0`,
+    ],
+  },
 ];
 
 let ready: Promise<void> | null = null;

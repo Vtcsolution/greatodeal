@@ -344,7 +344,9 @@ export async function markCompanyReplied(fromAddress: string, when: Date): Promi
        follow_up_state = CASE WHEN follow_up_state IN ('queued', 'failed') THEN 'none' ELSE follow_up_state END,
        follow_up_at = CASE WHEN follow_up_state IN ('queued', 'failed') THEN NULL ELSE follow_up_at END,
        updated_at = now()
-     WHERE stage = 'emailed' AND result = 'waiting' AND (lower(email) = $1 OR ($2 <> '' AND domain_key = $2))
+     WHERE stage = 'emailed' AND result = 'waiting' AND (lower(email) = $1 OR ($2 <> '' AND domain_key = $2)
+       -- the email they gave on a phone call counts too
+       OR id IN (SELECT company_id FROM company_calls WHERE company_id IS NOT NULL AND lower(contact_email) = $1))
      RETURNING id, name`,
     [email, ownDomain, iso(when)]
   );

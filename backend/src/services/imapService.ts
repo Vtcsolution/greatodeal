@@ -8,6 +8,8 @@ import { emitToAdmins } from './../utils/socket';
 import { sendWhatsAppAlert } from '../utils/whatsapp';
 import { pgConfigured } from '../config/pg';
 import { markCompanyReplied } from './companyFinder/pgOutreach';
+import { draftDue, isAutomaticMail, replyIn } from './companyFinder/dealDesk';
+import { withoutQuote } from './companyFinder/mailThread';
 import { MailReaderStatus, plainMailError, shouldAlert, RECENT_REPLY_MS } from './mailReaderStatus';
 
 // On the very first poll ever for a folder, fetch this many of the most
@@ -154,20 +156,37 @@ const processFolder = async (client: ImapFlow, config: FolderConfig): Promise<vo
 
       // "Find companies": a reply from a company we emailed marks it as replied.
       // A reply that fell into Junk counts too.
+      // An out-of-office, "we got your message" or bounce is kept, but is not a reply from a person.
+      const automatic = isAutomaticMail(subject, fromAddr, parsed?.headers as any);
+      // older mail read now still counts when a company replied in the last two weeks
+      const recent = Date.now() - new Date(date).getTime() < RECENT_REPLY_MS;
+      const when = date instanceof Date ? date : new Date(date);
       let companies: Array<{ id: number; name: string }> = [];
-      if ((key === 'inbox' || key === 'spam') && fromAddr && pgConfigured()) {
-        companies = await markCompanyReplied(fromAddr, date instanceof Date ? date : new Date(date)).catch((err) => {
+      let deals: Array<{ id: number; name: string }> = [];
+      if ((key === 'inbox' || key === 'spam') && fromAddr && pgConfigured() && !automatic) {
+        companies = await markCompanyReplied(fromAddr, when).catch((err) => {
           console.error('Company reply check error:', err?.message || err);
           return [];
         });
+        // Deal desk: the answer is written now (older mail found on a re-read waits for the admin)
+        if (!isBackfill || recent) {
+          const text = withoutQuote(parsed?.text || String(parsed?.html || '').replace(/<style[\s\S]*?<\/style>/gi, '').replace(/<br\s*\/?>|<\/p>|<\/div>/gi, '\n').replace(/<[^>]+>/g, ''));
+          deals = await replyIn({ from: fromAddr, subject, text, at: when, messageId, live: !isBackfill }).catch((err) => {
+            console.error('Deal desk reply error:', err?.message || err);
+            return [];
+          });
+          if (deals.length) draftDue().catch((err) => console.error('Deal desk draft error:', err?.message || err));
+        }
       }
       const ours = !!IMAP_USER && fromAddr === IMAP_USER.toLowerCase(); // our own form emails land in our own inbox: the form already told the admin
 
       if (!isBackfill) emitToAdmins('mail:new', { folder: key, id: mailDoc._id, from: fromAddr, subject, date });
 
-      // older mail read now still rings the bell when a company replied in the last two weeks
-      const recent = Date.now() - new Date(date).getTime() < RECENT_REPLY_MS;
-      if (companies.length && (!isBackfill || recent)) {
+      if (deals.length) {
+        // the deal desk rings the bell itself, with what they said and the answer ready
+      } else if (automatic) {
+        // no bell for automatic mail
+      } else if (companies.length && (!isBackfill || recent)) {
         // a company we emailed wrote back: said by name, and the bell opens the conversation with it
         for (const c of companies) {
           await notify('email_replied', `${c.name} replied to your email`, `"${subject}" from ${fromAddr}. Open it to read and answer.`, undefined, { companyId: String(c.id), subject, from: fromAddr });
