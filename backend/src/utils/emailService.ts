@@ -34,7 +34,10 @@ function buildTransporter(user: string, pass: string): nodemailer.Transporter {
     port,
     secure: port === 465,
     auth: { user, pass },
-    tls: { rejectUnauthorized: false },
+    // Verify the mail server's TLS certificate (the default). Turning this off
+    // would let a network attacker present any certificate and capture the
+    // mailbox password; Hostinger-style hosts have valid certificates.
+    tls: { rejectUnauthorized: true },
   });
 }
 

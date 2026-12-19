@@ -6,8 +6,13 @@ import { scheduleNextFollowUp } from '../services/followUpEngine';
 
 export const submitContact = async (req: Request, res: Response): Promise<void> => {
   try {
-    const contact = await Contact.create(req.body);
-    await sendContactEmail(req.body).catch(err => console.error('Email error:', err));
+    // Only the form's own fields: never let the public body set CRM/automation
+    // fields (status, dealClosed, leadStatus, followUpEnabled, _id, ...), which
+    // would pollute the pipeline and suppress follow-ups. Schema defaults own
+    // all of those.
+    const { fullName, company, phone, email, services, message, website, address } = req.body ?? {};
+    const contact = await Contact.create({ fullName, company, phone, email, services, message, website, address });
+    await sendContactEmail({ fullName, company, phone, email, services, message }).catch(err => console.error('Email error:', err));
     await notify(
       'new_lead',
       'New lead received',

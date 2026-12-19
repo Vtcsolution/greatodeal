@@ -4,7 +4,10 @@ import Comment from '../models/Comment';
 export const addComment = async (req: Request, res: Response): Promise<void> => {
   try {
     const { blogId } = req.params;
-    const comment = await Comment.create({ blogId, ...req.body });
+    // Only the caller's own fields: spreading req.body would let the public set
+    // `likes`, inject `_id`/`parentId`, or override `blogId`.
+    const { username, comment: text, parentId } = req.body ?? {};
+    const comment = await Comment.create({ blogId, username, comment: text, parentId });
     res.status(201).json({ success: true, data: comment });
   } catch (error) {
     res.status(500).json({ success: false, message: 'Error adding comment', error });

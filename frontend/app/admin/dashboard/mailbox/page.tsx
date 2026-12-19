@@ -266,7 +266,16 @@ export default function MailboxPage() {
               </div>
               <div className="p-4 sm:p-6 flex-1 overflow-y-auto">
                 {selected.htmlBody ? (
-                  <div className="text-sm text-white/70 [&_a]:text-[#6EE7B7]" dangerouslySetInnerHTML={{ __html: selected.htmlBody }} />
+                  // An incoming email's HTML is untrusted: anyone can email this
+                  // inbox. Render it in a sandboxed iframe (no allow-scripts) so
+                  // script / onerror / onload payloads can't run in the admin
+                  // page and steal the session. allow-popups lets real links open.
+                  <iframe
+                    title="Email content"
+                    sandbox="allow-popups"
+                    srcDoc={selected.htmlBody}
+                    className="w-full min-h-[60vh] rounded-lg border border-white/10 bg-white"
+                  />
                 ) : (
                   <p className="text-sm text-white/70 whitespace-pre-wrap">{selected.textBody || '(no content)'}</p>
                 )}
