@@ -142,6 +142,18 @@ export const leadFinderApi = {
   getProspects: () => api.get('/lead-finder/prospects'),
 };
 
+export const hiringApi = {
+  overview: () => api.get('/hiring'),
+  saveSettings: (data: { addresses?: string; mailboxUser?: string; mailboxPass?: string; forgetLogin?: boolean }) => api.put('/hiring/settings', data),
+  check: () => api.post('/hiring/check'),
+  applicants: (jobId: number) => api.get(`/hiring/jobs/${jobId}/applicants`),
+  addJob: (data: { title: string; description: string; since?: string }) => api.post('/hiring/jobs', data),
+  saveJob: (id: number, data: { title?: string; description?: string; open?: boolean; since?: string }) => api.put(`/hiring/jobs/${id}`, data),
+  update: (id: number, data: { status?: string; notes?: string }) => api.put(`/hiring/applicants/${id}`, data),
+  rankAgain: (id: number) => api.post(`/hiring/applicants/${id}/rank`),
+  file: (id: number) => api.get(`/hiring/files/${id}`, { responseType: 'blob' }),
+};
+
 export const companyFinderApi = {
   getOptions: () => api.get('/companies/options'),
   saveKey: (source: string, key: string) => api.put(`/companies/keys/${source}`, { key }),

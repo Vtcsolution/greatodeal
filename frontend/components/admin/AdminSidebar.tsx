@@ -3,7 +3,7 @@
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useAdmin } from '@/context/AdminContext';
-import { LayoutDashboard, FileText, PlusCircle, MessageSquare, User, LogOut, X, BarChart3, Zap, Inbox, Activity, Briefcase, Image as ImageIcon, Tag, Linkedin, Users, Shield, UserCog, PenSquare, Building2, MailCheck, UserPlus, PhoneCall, PhoneIncoming, Handshake } from 'lucide-react';
+import { LayoutDashboard, FileText, PlusCircle, MessageSquare, User, LogOut, X, BarChart3, Zap, Inbox, Activity, Briefcase, Image as ImageIcon, Tag, Linkedin, Users, Shield, UserCog, PenSquare, Building2, MailCheck, UserPlus, PhoneCall, PhoneIncoming, Handshake, UserCheck } from 'lucide-react';
 
 // operatorVisible: shown to restricted "operator" accounts. Everything else (blog, Work,
 // Pricing, Analytics, Team) is full-admin only — the backend enforces this
@@ -52,6 +52,7 @@ export const navGroups = [
   {
     label: 'Team',
     items: [
+      { href: '/admin/dashboard/hiring', icon: UserCheck, label: 'Hiring', operatorVisible: false },
       { href: '/admin/dashboard/team', icon: Users, label: 'Team', operatorVisible: false },
       { href: '/admin/dashboard/profile', icon: User, label: 'Profile', operatorVisible: true },
     ],

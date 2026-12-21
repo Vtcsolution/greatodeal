@@ -53,7 +53,10 @@ declare module 'imapflow' {
     connect(): Promise<void>;
     logout(): Promise<void>;
     mailboxOpen(path: string): Promise<MailboxObject>;
-    fetch(range: string, query: FetchQueryOptions): AsyncIterable<FetchMessageObject>;
+    fetch(range: string, query: FetchQueryOptions, options?: { uid?: boolean }): AsyncIterable<FetchMessageObject>;
+    fetchOne(range: string, query: FetchQueryOptions, options?: { uid?: boolean }): Promise<FetchMessageObject | false>;
+    search(query: Record<string, unknown>, options?: { uid?: boolean }): Promise<number[] | false>;
+    getMailboxLock(path: string): Promise<{ release(): void }>;
     append(path: string, content: string | Buffer, flags?: string[], idate?: Date | string): Promise<AppendResponseObject>;
   }
 }

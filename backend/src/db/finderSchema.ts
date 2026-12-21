@@ -1,5 +1,28 @@
 import { Db } from '../config/pg';
 
+/** The first job, as it was posted on LinkedIn (the admin can change it on the Hiring page). */
+export const SEO_JOB = [
+  'Greatodeal is hiring one person to grow search across our websites and apps.',
+  '',
+  'You will handle:',
+  '- SEO for our websites',
+  '- AEO: Google featured snippets and "People also ask"',
+  '- GEO: getting us mentioned in ChatGPT, Gemini and Perplexity answers',
+  '- App Store and Play Store optimization',
+  '- Google Business Profile',
+  '- SEO-friendly posts on LinkedIn and Facebook',
+  '- A monthly ranking and traffic report',
+  '',
+  'You need:',
+  '- At least 2 years of SEO experience',
+  '- A strong portfolio with real results',
+  '',
+  'Location: On-site, Jail Road Lahore (full-time)',
+].join('\n');
+
+/** A string as a SQL literal (for fixed text in migrations only). */
+const pgText = (text: string) => `'${text.replace(/'/g, "''")}'`;
+
 /**
  * The PostgreSQL tables of "Find companies", as numbered migrations. Each one
  * runs once and is recorded in finder_migrations. To change the tables later,
@@ -349,6 +372,74 @@ const MIGRATIONS: Array<{ id: string; statements: string[] }> = [
       )`,
       `INSERT INTO deal_settings (id) VALUES (1)`,
       `ALTER TABLE companies ADD COLUMN deal_nudges INTEGER NOT NULL DEFAULT 0`,
+    ],
+  },
+  {
+    // Hiring: jobs, the people who email their CV to career@/hr@, their files, and the AI's ranking of each one.
+    id: '012_hiring',
+    statements: [
+      `CREATE TABLE hiring_jobs (
+        id INTEGER GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+        title TEXT NOT NULL,
+        description TEXT NOT NULL DEFAULT '',
+        open BOOLEAN NOT NULL DEFAULT true,
+        since DATE NOT NULL DEFAULT CURRENT_DATE,
+        created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+      )`,
+      `CREATE TABLE hiring_settings (
+        id INTEGER PRIMARY KEY DEFAULT 1 CHECK (id = 1),
+        addresses TEXT NOT NULL DEFAULT 'career@greatodeal.com, hr@greatodeal.com',
+        mailbox_user TEXT NOT NULL DEFAULT '',
+        mailbox_pass TEXT NOT NULL DEFAULT '',
+        last_check_at TIMESTAMPTZ,
+        last_ok_at TIMESTAMPTZ,
+        last_error TEXT NOT NULL DEFAULT ''
+      )`,
+      `INSERT INTO hiring_settings (id) VALUES (1)`,
+      `CREATE TABLE applicants (
+        id INTEGER GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+        job_id INTEGER NOT NULL REFERENCES hiring_jobs (id) ON DELETE CASCADE,
+        email TEXT NOT NULL,
+        from_name TEXT NOT NULL DEFAULT '',
+        subject TEXT NOT NULL DEFAULT '',
+        body TEXT NOT NULL DEFAULT '',
+        cv_text TEXT NOT NULL DEFAULT '',
+        unread_files TEXT NOT NULL DEFAULT '',
+        received_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+        ai_state TEXT NOT NULL DEFAULT 'waiting' CHECK (ai_state IN ('waiting', 'done', 'failed')),
+        ai_tries INTEGER NOT NULL DEFAULT 0,
+        ai_error TEXT NOT NULL DEFAULT '',
+        score INTEGER,
+        verdict TEXT NOT NULL DEFAULT '',
+        name TEXT NOT NULL DEFAULT '',
+        phone TEXT NOT NULL DEFAULT '',
+        city TEXT NOT NULL DEFAULT '',
+        years NUMERIC,
+        job_now TEXT NOT NULL DEFAULT '',
+        summary TEXT NOT NULL DEFAULT '',
+        review JSONB NOT NULL DEFAULT '{}'::jsonb,
+        status TEXT NOT NULL DEFAULT 'new' CHECK (status IN ('new', 'shortlisted', 'interview', 'rejected', 'hired')),
+        notes TEXT NOT NULL DEFAULT '',
+        told BOOLEAN NOT NULL DEFAULT false,
+        created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+      )`,
+      `CREATE UNIQUE INDEX applicants_job_email_ux ON applicants (job_id, lower(email))`,
+      `CREATE TABLE applicant_mails (
+        message_id TEXT PRIMARY KEY,
+        applicant_id INTEGER REFERENCES applicants (id) ON DELETE CASCADE,
+        created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+      )`,
+      `CREATE TABLE applicant_files (
+        id INTEGER GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+        applicant_id INTEGER NOT NULL REFERENCES applicants (id) ON DELETE CASCADE,
+        name TEXT NOT NULL,
+        mime TEXT NOT NULL DEFAULT 'application/octet-stream',
+        size INTEGER NOT NULL DEFAULT 0,
+        data BYTEA NOT NULL,
+        created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+      )`,
+      `CREATE INDEX applicant_files_ix ON applicant_files (applicant_id)`,
+      `INSERT INTO hiring_jobs (title, description, since) VALUES ('SEO, AEO and GEO Specialist (On-site, Lahore)', ${pgText(SEO_JOB)}, DATE '2026-12-01')`,
     ],
   },
 ];
