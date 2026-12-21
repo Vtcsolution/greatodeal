@@ -173,7 +173,8 @@ export const setUpAgent = async (_req: Request, res: Response): Promise<void> =>
 export const callMe = async (req: Request, res: Response): Promise<void> => {
   try {
     const as = String(req.body?.companyId || '');
-    await testCall(String(req.body?.phone || ''), isId(as) ? Number(as) : undefined);
+    // "sample:call_center" = a made-up business of that kind
+    await testCall(String(req.body?.phone || ''), isId(as) ? Number(as) : undefined, as === 'sample:call_center' ? 'call_center' : 'dental');
     res.status(202).json({ success: true });
   } catch (error) {
     if (error instanceof CallError) return fail(res, 400, error.message);

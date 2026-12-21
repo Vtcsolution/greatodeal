@@ -9,7 +9,7 @@ import {
   listToSend, removePlaceRow, removeStoredKey, runningSearchId, saveSettingsRow, saveStoredKey, setPutAsideRow, setResultRow,
 } from '../services/companyFinder/pgStore';
 import { canDelete, OutCompany, whyNotEmail } from '../services/companyFinder/outreach';
-import { buildEmail, DEFAULT_BODY, DEFAULT_FOLLOW_UP, DEFAULT_SUBJECT } from '../services/companyFinder/pitch';
+import { buildEmail, DEFAULT_BODY, DEFAULT_FOLLOW_UP, DEFAULT_SUBJECT, pitchFor } from '../services/companyFinder/pitch';
 import { encryptSecret } from '../services/companyFinder/secrets';
 import {
   addByHand, clearNotEmailed, DEFAULT_WHATSAPP, deskCounts, editCompanyRow, getWhatsappText, listDesk, nextReadyIds, readSiteAgainRow,
@@ -374,7 +374,7 @@ async function buildFor(id: string, kind: 'first' | 'followup', forTest: boolean
   const settings = await loadPitchSettings();
   const shown = forTest ? { ...company, unsubToken: TEST_UNSUB_TOKEN } : company;
   // No track id: a preview or a test is never counted as an open or a click.
-  const email = buildEmail(shown, { ...settings, postalAddress: settings.postalAddress || '[Your postal address is missing. Add it in the email settings.]' }, { kind, trackId: '', baseUrl: MAIL_BASE_URL, firstSubject: company.firstSubject });
+  const email = buildEmail(shown, { ...pitchFor(shown.businessType, settings), postalAddress: settings.postalAddress || '[Your postal address is missing. Add it in the email settings.]' }, { kind, trackId: '', baseUrl: MAIL_BASE_URL, firstSubject: company.firstSubject });
   return { company, email, hasAddress: !!settings.postalAddress.trim() };
 }
 

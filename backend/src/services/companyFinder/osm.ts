@@ -14,8 +14,9 @@ export const OSM_BUSY_MESSAGE = 'OpenStreetMap is busy, try again in a minute.';
 
 export function buildOverpassQuery(type: BusinessType, area: SearchArea): string {
   const around = `(around:${Math.round(area.radiusKm * 1000)},${area.lat},${area.lon})`;
-  const lines = type.osm.map(([k, v]) => `  nwr["${k}"="${v}"]["name"]${around};`).join('\n');
-  return `[out:json][timeout:60];\n(\n${lines}\n);\nout center tags 600;`;
+  const lines = type.osm.map(([k, v]) => `  nwr["${k}"="${v}"]["name"]${around};`);
+  if (type.osmName) lines.push(`  nwr["office"]["name"~"${type.osmName}",i]${around};`);
+  return `[out:json][timeout:60];\n(\n${lines.join('\n')}\n);\nout center tags 600;`;
 }
 
 /**

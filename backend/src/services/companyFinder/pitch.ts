@@ -73,8 +73,56 @@ export const DEFAULT_FOLLOW_UP = [
 const TYPE_WORDS: Record<string, string> = {
   clinic: 'clinics', dental: 'dental practices', salon: 'salons and spas', real_estate: 'estate agencies',
   car: 'car dealers and garages', law: 'law firms', gym: 'gyms', restaurant: 'restaurants', hotel: 'hotels',
-  home_services: 'home service businesses',
+  home_services: 'home service businesses', call_center: 'call centers',
 };
+
+/**
+ * Kinds of business that get their own pitch instead of the one on the email settings, because the
+ * usual one (enquiries after closing time, online booking) does not fit them at all.
+ */
+export const TYPE_PITCH: Record<string, { subject: string; body: string; followUpBody: string }> = {
+  call_center: {
+    subject: '{company}: who listens to your call recordings?',
+    body: [
+      'Hi,',
+      '',
+      'A quick question for {company}: who checks your call recordings and call data today, and how do you decide which lead is hot?',
+      '',
+      'Most call centers pay a person to listen to calls by hand. Only a small part of the calls ever gets checked, the notes are thin, and hot leads go cold while they wait. Many leads are also called when they are busy or out of the office, so nobody picks up.',
+      '',
+      'We build AI calling agents for call centers that do this by themselves:',
+      '- they call your leads at each lead\'s best time and talk like a person',
+      '- every call is recorded, written out, summed up and scored hot, warm or cold, with the reason',
+      '- follow-ups by call, email and WhatsApp go out on time, by themselves',
+      '- you get a notice the moment a lead turns hot or a deal closes',
+      '',
+      'Your own team then spends its time on the hot leads and on closing.',
+      '',
+      'Can I set up a short free demo for {company}, so you can hear the agent call and see the summary and the score? A one-line reply is enough.',
+      '',
+      'Zia Shafique',
+      'Greatodeal',
+      'https://greatodeal.com',
+    ].join('\n'),
+    followUpBody: [
+      'Hi,',
+      '',
+      'I wrote a few days ago about AI agents that call your leads at their best time, record and sum up every call, and tell you which leads are hot. I know inboxes get busy, so this is my one and only follow-up.',
+      '',
+      'If you would like to hear one working, just reply and I will set up a short free demo for {company}. If not, no problem at all.',
+      '',
+      'Zia Shafique',
+      'Greatodeal',
+      'https://greatodeal.com',
+    ].join('\n'),
+  },
+};
+
+/** The pitch a company gets: its own kind's pitch when there is one, else the one on the email settings. */
+export function pitchFor(businessType: string, settings: PitchSettings): PitchSettings {
+  const own = TYPE_PITCH[businessType];
+  return own ? { ...settings, ...own } : settings;
+}
 // Businesses where taking a booking matters more than chatting.
 const BOOKING_FIRST = new Set(['clinic', 'dental', 'salon', 'gym', 'restaurant', 'hotel']);
 

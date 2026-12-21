@@ -296,6 +296,7 @@ export default function CallAgentPage() {
             <input value={phone} onChange={e => setPhone(e.target.value)} placeholder="+447700900123" className={`${input} max-w-[240px]`} />
             <select value={testAs} onChange={e => setTestAs(e.target.value)} className={`${input} max-w-[360px]`}>
               <option value="">Call me as: a sample dental practice</option>
+              <option value="sample:call_center">Call me as: a sample call center</option>
               {companies.map(c => <option key={c.companyId} value={c.companyId}>Call me as: {c.name} ({c.kind})</option>)}
             </select>
             <button onClick={() => run('test', async () => { await callAgentApi.test(phone.trim(), testAs || undefined); return 'Your phone will ring in a few seconds. The call shows on the Calls page afterwards.'; })} disabled={!!busy || !s.setUp || phone.trim().length < 8} className={`${plainButton} !h-10 !px-4`}>

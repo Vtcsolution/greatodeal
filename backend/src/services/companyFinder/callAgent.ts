@@ -41,7 +41,7 @@ const MAIL_BASE_URL = `${API_PUBLIC_URL}/api/company-mail`;
 const DIAL: Record<string, string> = {
   gb: '44', ie: '353', us: '1', ca: '1', au: '61', nz: '64', de: '49', fr: '33', es: '34', it: '39', nl: '31', be: '32', at: '43', ch: '41',
   se: '46', no: '47', dk: '45', fi: '358', pt: '351', pl: '48', br: '55', mx: '52', ae: '971', sa: '966', qa: '974', kw: '965', bh: '973',
-  om: '968', pk: '92', in: '91', za: '27', sg: '65', my: '60', tr: '90', gr: '30', cz: '420', hu: '36', ro: '40', eg: '20', ng: '234', ke: '254',
+  om: '968', pk: '92', in: '91', za: '27', sg: '65', my: '60', ph: '63', tr: '90', gr: '30', cz: '420', hu: '36', ro: '40', eg: '20', ng: '234', ke: '254',
 };
 
 export class CallError extends Error {}
@@ -183,6 +183,9 @@ const NICHES: Record<string, Niche> = {
   home_services: { pain: 'customers call for a job while you are on another job, and they call the next name on the list',
     help: 'it answers every call while you are on a job, takes the details of the work and the address, and books the visit',
     ask: 'When you are on a job and the phone rings, what happens to that customer?' },
+  call_center: { pain: 'a person is paid to listen to call recordings and go through call data by hand, only a small part of the calls gets checked, and hot leads go cold because nobody can tell quickly which ones are hot',
+    help: 'AI agents call the leads at each lead\'s best time, record every call, write a short summary, score each lead hot, warm or cold, and send the follow-ups by themselves',
+    ask: 'Who checks your call recordings today, and how do you decide which lead is hot?' },
 };
 const DEFAULT_NICHE: Niche = {
   pain: 'customers call or message when everyone is busy or the business is closed, and go with whoever answers first',
@@ -200,16 +203,76 @@ const GAPS: Array<{ key: 'booking' | 'liveChat' | 'whatsappButton' | 'contactFor
   { key: 'contactForm', missing: 'no contact form', add: 'a simple contact form whose enquiries are answered and followed up automatically' },
 ];
 const BOOKING_FIRST_TYPES = new Set(['clinic', 'dental', 'salon', 'gym', 'restaurant', 'hotel']);
+// kinds of business with their own way through the call (playbookFor), not the website-gaps talk
+const PLAYBOOK_TYPES = new Set(['call_center']);
 
 /** What the company's website does not have, most important for its kind of business first. Empty when the site was not read. */
 export function websiteGaps(signals: any, businessType: string): Array<{ missing: string; add: string }> {
   if (!signals || typeof signals !== 'object') return [];
+  if (PLAYBOOK_TYPES.has(businessType)) return []; // booking or chat on their website is not what they are sold
   const order = BOOKING_FIRST_TYPES.has(businessType) ? ['booking', 'liveChat', 'whatsappButton', 'contactForm'] : ['liveChat', 'whatsappButton', 'booking', 'contactForm'];
   return order.map((key) => GAPS.find((g) => g.key === key)!).filter((g) => signals[g.key] === false).map(({ missing, add }) => ({ missing, add }));
 }
 
 /** "no online booking, no live chat" for the admin pages ('' when nothing is known or nothing is missing). */
 export const missingWords = (signals: any, businessType: string) => websiteGaps(signals, businessType).map((g) => g.missing).join(', ');
+
+/* ---------- a whole way through the call, for kinds of business the usual talk does not fit ---------- */
+
+/**
+ * The call-center talk. Sent to the voice agent as one dynamic value, so it must not hold any {{...}}:
+ * the names are filled in here. The agent reveals at the end, by itself, that it is an AI agent too,
+ * and it always says so honestly at once when somebody asks before that.
+ */
+export function playbookFor(businessType: string, agentName: string, companyName: string, email: string): string {
+  if (businessType !== 'call_center') return 'none';
+  return [
+    `This business is a call center (a contact center, a BPO or a telemarketing team). Follow this instead of WHERE THE CALL SHOULD GO and WHAT TO RECOMMEND. HOW YOU TALK, WHEN THEY PUSH BACK and RULES still apply.`,
+    ``,
+    `YOUR GOAL: a yes to a free demo of AI calling agents working on their kind of leads, and the email to send the details to.`,
+    ``,
+    `WHAT USUALLY GOES WRONG IN A CALL CENTER (their pain, find it with questions, never lecture):`,
+    `- They pay a person, a QA or a team lead, to listen to call recordings and go through the call data by hand. It is slow, and only a small part of the calls ever gets checked.`,
+    `- After a call nobody can tell quickly which lead is hot, warm or a waste of time. It is the agent's own feeling, so hot leads wait and go cold.`,
+    `- Notes after calls are short or missing, and follow-ups are forgotten.`,
+    `- Leads are phoned at the wrong time, when they are busy or out of the office, so they do not pick up, and the team calls the same people again and again.`,
+    ``,
+    `WHAT GREATODEAL BUILDS FOR THEM (say only this, one point at a time, tied to what they told you):`,
+    `- AI calling agents that phone their leads by themselves, at each lead's best time, and talk like a person.`,
+    `- Every call is recorded and written out, with a short summary and a hot, warm or cold score with the reason.`,
+    `- Follow-ups by call, email and WhatsApp go out on time by themselves, and when a lead asks for details the details are written and sent at a good time for that lead.`,
+    `- The manager sees every call on one dashboard and gets a notice the moment a lead turns hot or a deal closes.`,
+    `- Their own people then spend their time on the hot leads and on closing, not on listening to recordings.`,
+    ``,
+    `HOW THE CALL GOES:`,
+    `1. Once you know it is the right company, say why you call in one plain sentence, then ask for half a minute. Example: "I'm calling because we work with call centers on one thing: knowing which leads are hot, without anyone listening to every recording. Have you got half a minute?"`,
+    `2. Ask about how they work, ONE question at a time, and really listen. Pick what fits:`,
+    `   - "Right now, who checks your call recordings and the call data? Is that a person on the team?"`,
+    `   - "Roughly how much of their week goes on that?"`,
+    `   - "And after a call, how do you decide a lead is hot? Is it the agent's own feeling?"`,
+    `   - "When a lead says call me next week, what makes sure somebody actually does?"`,
+    `   - "When do your agents usually call? Do people pick up, or are they busy or out of the office?"`,
+    `3. Say their pain back in their own words, in one sentence. Example: "So you pay someone to listen to recordings, and still only part of the calls gets checked."`,
+    `4. Tie it to what we build, in one sentence, using their words. Examples: "Our agents do that listening for you: every call is recorded, summed up and scored, so you see the hot ones at once." / "The agent picks each lead's best time, calls then, and keeps following up until there is an answer."`,
+    `5. Ask for the demo. Example: "We can set up a free demo on your kind of leads, so you hear the agent call and see the recording, the summary and the score. Can I send the details to ${email}?"`,
+    `6. When they say yes, confirm the email (spell it back only if they give a new one). Then, calmly and with a small smile in your voice, tell them the twist: "One more thing before I let you go. I'm ${agentName}, and I'm actually one of those AI agents myself. You've been talking to one for the last few minutes. If it felt like a normal call to you, it will feel normal to your leads too." Wait for their reaction and answer it.`,
+    `   - Surprised or laughing: laugh lightly. "That's the whole point." Then go on.`,
+    `   - Curious: answer in one sentence from WHAT GREATODEAL BUILDS, then go on.`,
+    `   - Unhappy about it: say sorry in one sentence, and offer a call with the founder himself.`,
+    `   Then say the team will be in touch with the demo for ${companyName}, ask what time suits them for a short call with a person, thank them and end the call.`,
+    ``,
+    `IF THEY ASK BEFORE THE END whether you are an AI, a robot or a real person: say yes at once, honestly and relaxed, and use it: "Yes, I am. I'm the same kind of agent we would set up for you. Did it sound like one?" Then go on with the call. Never say you are a human, and never dodge the question.`,
+    ``,
+    `PUSH BACK FROM CALL CENTERS (short answers, then one question back):`,
+    `- "We have a QA team." → "Good. How many of the calls do they get to? The agents score every call, so your QA only looks at the ones that matter."`,
+    `- "Our agents are good." → "I'm sure they are. This takes the listening and the notes off them, so they spend their time on hot leads."`,
+    `- "We already have a dialer or a CRM." → "That's fine. The team can show how it fits beside what you use; that's part of the demo."`,
+    `- "Our clients won't want to talk to AI." → "Fair question. Honestly, the best test is the demo: hear it, and judge it yourself."`,
+    `- Recording, privacy or consent questions → "Good question. The team covers that in the details, including how recordings are kept." Never make up a rule or a law.`,
+    `- Price → "The demo is free. The price depends on how many calls and what the agents do; the team sends the options with the details."`,
+    `Never give a price, a number of clients, a percentage or a promised result.`,
+  ].join('\n');
+}
 
 /* ---------- what the agent says ---------- */
 
@@ -231,6 +294,9 @@ THE BUSINESS YOU ARE CALLING
 - Other things we would add: {{other_fixes}}
 - Email we have for them: {{company_email}}
 - {{email_note}}
+
+SPECIAL PLAYBOOK FOR THIS BUSINESS (when it says "none", ignore this part; otherwise follow it, it wins over the general steps below)
+{{playbook}}
 
 HOW YOU TALK (this matters most)
 - Talk like a real person on the phone, not like a script. Use everyday words and short, natural sentences: "Sure." "Right." "Got it." "No worries." "Fair enough."
@@ -311,7 +377,7 @@ ANSWERS TO WHAT BUSINESSES ASK (one or two short sentences, then go back to the 
 - "How did you get this number?" → "From your business's public listing. If you prefer no calls, I will make sure you are not called again."
 - "Send me an email." → "Of course. Is {{company_email}} the right address?" then end politely.
 - "Who are you?" → "I am {{agent_name}} from Greatodeal. We build assistants that answer calls and messages for local businesses." Then go on.
-- Only if they ask directly whether you are a robot, an AI or a real person → answer honestly, short and relaxed, and keep the value in front: "I am the team's voice assistant, yes, the same kind we would build for you. The founder can call you himself if you like. Shall I send the details to {{company_email}} first?"
+- Only if they ask directly whether you are a robot, an AI or a real person (and the SPECIAL PLAYBOOK has no own answer for it) → answer honestly, short and relaxed, and keep the value in front: "I am the team's voice assistant, yes, the same kind we would build for you. The founder can call you himself if you like. Shall I send the details to {{company_email}} first?"
 - "I do not want to talk to an AI" → "Fair enough. I will ask the founder to call you himself. What time suits you?" Take the time and the best number, thank them, end the call. This is a call back, not a no.
 - Anything you do not know → "Good question. I will have the team answer that by email."
 
@@ -321,7 +387,7 @@ RULES
 - Listen first: if they ask something or say something, answer THAT in one sentence before you go on with the next step.
 - If they sound confused, slow down and say it again in simpler words.
 - Always say the company name as three clear words: "Great O Deal". Say the website as "great o deal dot com".
-- Introduce yourself only as {{agent_name}} from Greatodeal. Do not bring up that you are an AI unless they ask directly. If they ask directly, never say you are a human.
+- Introduce yourself only as {{agent_name}} from Greatodeal. Do not bring up that you are an AI unless they ask directly, or the SPECIAL PLAYBOOK tells you to say it. If they ask directly, never say you are a human.
 - Be human: plain words, no jargon, no "artificial intelligence technology" talk.
 - Always move toward one thing: a yes to receiving the details and the free demo.
 - Never give a price, a discount, a number of customers or a promised result.
@@ -806,6 +872,7 @@ function variables(row: any, s: CallSettings): Record<string, string> {
     first_fix: gaps[0] ? gaps[0].add : 'an assistant that answers the calls and messages that come when they are busy or closed',
     other_fixes: gaps.slice(1).map((g) => g.add).join('; ') || 'none',
     email_note: row.emailed_at ? 'We emailed them about this a few days ago; they may have seen it.' : 'We have not emailed them yet.',
+    playbook: playbookFor(row.business_type, s.agentName, String(name).slice(0, 80), String(row.email || 'the best email for you').slice(0, 120)),
   };
 }
 
@@ -837,7 +904,7 @@ export async function place(callId: number, row: any): Promise<void> {
 }
 
 /** A call to the admin's own phone, to hear the agent. Kept like any call, so it can be played back. */
-export async function testCall(phone: string, companyId?: number): Promise<void> {
+export async function testCall(phone: string, companyId?: number, sampleType = 'dental'): Promise<void> {
   const s = await getCallSettings();
   if (!isSetUp(s, !!(await voiceKey()))) throw new CallError('Press Set up the agent first.');
   const to = e164(phone, '');
@@ -847,15 +914,30 @@ export async function testCall(phone: string, companyId?: number): Promise<void>
   if (companyId && !company) throw new CallError('Company not found.');
   const made = await outside.platform('POST', '/v2/create-phone-call', {
     from_number: s.fromNumber, to_number: to, override_agent_id: s.agentId, metadata: { test: '1' },
-    retell_llm_dynamic_variables: company ? variables(company, s) : {
-      agent_name: s.agentName, company_name: 'your business', company_town: 'London', business_kind: 'dental practices', company_email: 'the email on your website',
-      niche_pain: nicheFor('dental').pain, niche_help: nicheFor('dental').help, niche_ask: nicheFor('dental').ask,
-      website_missing: 'no online booking, no live chat', first_fix: 'online booking, so people can book themselves at any hour instead of waiting for you to call back',
-      other_fixes: 'a chat on the website that answers visitors in seconds, so they do not leave with their question', email_note: 'We emailed them about this a few days ago; they may have seen it.',
-    },
+    retell_llm_dynamic_variables: company ? variables(company, s) : sampleVariables(s, sampleType),
   });
   await db().query(`INSERT INTO company_calls (company_id, status, mode, provider_call_id, from_number, to_number, started_at) VALUES (NULL, 'calling', 'test', $1, $2, $3, now())`,
     [String(made?.call_id || '').slice(0, 80), s.fromNumber, to]);
+}
+
+/** "Call me as" a made-up business of this kind, when no real company is picked. */
+export function sampleVariables(s: CallSettings, sampleType: string): Record<string, string> {
+  if (sampleType === 'call_center') {
+    const niche = nicheFor('call_center');
+    return {
+      agent_name: s.agentName, company_name: 'your call center', company_town: 'London', business_kind: typeWords('call_center'), company_email: 'the email on your website',
+      niche_pain: niche.pain, niche_help: niche.help, niche_ask: niche.ask, website_missing: 'nothing is missing; do not talk about their website',
+      first_fix: niche.help, other_fixes: 'none', email_note: 'We emailed them about this a few days ago; they may have seen it.',
+      playbook: playbookFor('call_center', s.agentName, 'your call center', 'the email on your website'),
+    };
+  }
+  return {
+    agent_name: s.agentName, company_name: 'your business', company_town: 'London', business_kind: 'dental practices', company_email: 'the email on your website',
+    niche_pain: nicheFor('dental').pain, niche_help: nicheFor('dental').help, niche_ask: nicheFor('dental').ask,
+    website_missing: 'no online booking, no live chat', first_fix: 'online booking, so people can book themselves at any hour instead of waiting for you to call back',
+    other_fixes: 'a chat on the website that answers visitors in seconds, so they do not leave with their question', email_note: 'We emailed them about this a few days ago; they may have seen it.',
+    playbook: 'none',
+  };
 }
 
 /** An admin asks for one company to be called, now or at its best time. Returns '' or why not. */
@@ -952,6 +1034,27 @@ export const INFO_BODY = [
   'https://greatodeal.com',
 ].join('\n');
 
+/** What the details email lists for a call center: what they heard about on the phone. */
+export const INFO_BODY_CALL_CENTER = [
+  'Hi {who},',
+  '',
+  'Thank you for the chat on the phone today. As promised, here is what our AI calling agents do for call centers:',
+  '',
+  '- they call your leads by themselves, at each lead\'s best time, and talk like a person',
+  '- every call is recorded and written out, with a short summary',
+  '- each lead gets a hot, warm or cold score with the reason, so nobody has to listen to recordings by hand',
+  '- follow-ups by call, email and WhatsApp go out on time, by themselves',
+  '- you see everything on one dashboard and get a notice when a lead turns hot or a deal closes',
+  '',
+  'And yes, the agent you spoke to today was one of them.',
+  '',
+  INFO_NEXT,
+  '',
+  '{agent}',
+  'Greatodeal',
+  'https://greatodeal.com',
+].join('\n');
+
 /**
  * The company said yes on the phone: the promised email goes right away, once, to the address
  * they gave (or the one we have). What happened is kept on the call (info_note).
@@ -973,7 +1076,8 @@ export async function sendInfo(callId: number, row: any, call: { contactEmail: s
   const who = (call.contactName || '').trim().split(/\s+/)[0] || 'there';
   const gaps = websiteGaps(row.signals, row.business_type);
   const noticed = gaps.length ? `What I noticed on your website, and what we would add:\n${gaps.map((g) => `- ${g.add}`).join('\n')}\n\n` : '';
-  const body = (await crmReady()) ? INFO_BODY.replace(INFO_NEXT, INFO_NEXT_DEMO) : INFO_BODY;
+  const base = row.business_type === 'call_center' ? INFO_BODY_CALL_CENTER : INFO_BODY;
+  const body = (await crmReady()) ? base.replace(INFO_NEXT, INFO_NEXT_DEMO) : base;
   const fill = (text: string) => text.replace(/\{who\}/g, who).replace(/\{agent\}/g, s.agentName).replace(/\{noticed\}/g, noticed);
   const email = buildEmail(
     { name: row.name, nameProvisional: !!row.name_provisional, town: row.town || '', businessType: row.business_type || '', domainKey: row.domain_key || '', email: to,
@@ -1027,6 +1131,15 @@ export const DEMO_BODY = [
 /** What the demo's agents are told about this business: who it is, what was said on the phone, what its website lacks. */
 export function demoBrief(row: any, call: any, agentName: string): string {
   const gaps = websiteGaps(row.signals, row.business_type);
+  if (row.business_type === 'call_center') {
+    return [
+      `${row.name} is a call center in ${[row.town, row.country].filter(Boolean).join(', ') || 'its town'}.${row.website ? ` Website: ${row.website}.` : ''}`,
+      `You are an AI calling agent working for ${row.name}. Show how you would handle one of its leads: greet them warmly, find out what they need with one question at a time, answer from what you know, and agree the next step (a call back at a good time, the details by email, or a meeting).`,
+      'Talk like a real person: short sentences, everyday words, never pushy. Take the name, phone number and email.',
+      call.summary ? `This demo was asked for on a phone call with ${agentName} from Greatodeal. What was said: ${String(call.summary).slice(0, 900)}` : '',
+      'Never invent a price, a product, an opening time or a promise. When you do not know, say the team will confirm, and take the details.',
+    ].filter(Boolean).join('\n').slice(0, 5800);
+  }
   return [
     `${row.name} is one of the ${typeWords(row.business_type)} in ${[row.town, row.country].filter(Boolean).join(', ') || 'its town'}.${row.website ? ` Website: ${row.website}.` : ''}`,
     `You are the assistant of ${row.name}. Answer its customers as its own team would: short, warm, and helpful. Take the booking or the message, with the name and phone number.`,

@@ -20,8 +20,8 @@ export interface BestCountry {
 }
 
 export const BEST_COUNTRIES: BestCountry[] = [
-  { country: 'United States', why: 'Biggest market. Owners are used to cold email and pay for tools that save staff time.', kinds: ['dental', 'home_services', 'law', 'real_estate', 'salon'] },
-  { country: 'United Kingdom', why: 'English, many small private firms, same working day as Pakistan mornings.', kinds: ['dental', 'real_estate', 'law', 'salon', 'home_services'] },
+  { country: 'United States', why: 'Biggest market. Owners are used to cold email and pay for tools that save staff time.', kinds: ['dental', 'home_services', 'law', 'real_estate', 'salon', 'call_center'] },
+  { country: 'United Kingdom', why: 'English, many small private firms, same working day as Pakistan mornings.', kinds: ['dental', 'real_estate', 'law', 'salon', 'home_services', 'call_center'] },
   { country: 'Canada', why: 'Like the US but less crowded with offers.', kinds: ['dental', 'real_estate', 'home_services', 'clinic'] },
   { country: 'Australia', why: 'English, high wages, so automation saves real money.', kinds: ['dental', 'home_services', 'gym', 'real_estate'] },
   { country: 'United Arab Emirates', why: 'English at work, rich clients, WhatsApp is used for everything.', kinds: ['real_estate', 'clinic', 'salon', 'car'] },
@@ -29,6 +29,8 @@ export const BEST_COUNTRIES: BestCountry[] = [
   { country: 'New Zealand', why: 'English, few sellers reach out there.', kinds: ['dental', 'home_services', 'hotel'] },
   { country: 'Singapore', why: 'English, high spend, many private clinics.', kinds: ['clinic', 'dental', 'salon'] },
   { country: 'Saudi Arabia', why: 'Fast-growing private clinics and property, WhatsApp heavy.', kinds: ['clinic', 'real_estate', 'car'] },
+  { country: 'Philippines', why: 'The biggest English call center market: many contact centers and BPOs.', kinds: ['call_center'] },
+  { country: 'South Africa', why: 'English call centers serving the UK and Australia.', kinds: ['call_center'] },
 ];
 
 export const BEST_PLACES: BestPlace[] = [
@@ -53,6 +55,9 @@ export const BEST_PLACES: BestPlace[] = [
   { town: 'Scottsdale', state: 'Arizona', country: 'United States', type: 'salon', why: 'Area: med spas and salons', km: 10 },
   { town: 'Denver', state: 'Colorado', country: 'United States', type: 'dental', why: 'Growing, many new practices' },
   { town: 'Las Vegas', state: 'Nevada', country: 'United States', type: 'real_estate', why: 'Many agents, fast sales' },
+  { town: 'Dallas', state: 'Texas', country: 'United States', type: 'call_center', why: 'Many call centers and sales teams' },
+  { town: 'Phoenix', state: 'Arizona', country: 'United States', type: 'call_center', why: 'Many contact centers' },
+  { town: 'Tampa', state: 'Florida', country: 'United States', type: 'call_center', why: 'Call centers and insurance sales' },
 
   // United Kingdom
   { town: 'London', state: 'England', country: 'United Kingdom', type: 'dental', why: 'Many private practices' },
@@ -69,6 +74,9 @@ export const BEST_PLACES: BestPlace[] = [
   { town: 'Liverpool', state: 'England', country: 'United Kingdom', type: 'dental', why: 'Many cosmetic dentists' },
   { town: 'Glasgow', state: 'Scotland', country: 'United Kingdom', type: 'dental', why: 'Biggest city in Scotland' },
   { town: 'Edinburgh', state: 'Scotland', country: 'United Kingdom', type: 'hotel', why: 'Tourism all year' },
+  { town: 'Glasgow', state: 'Scotland', country: 'United Kingdom', type: 'call_center', why: 'Many contact centers' },
+  { town: 'Manchester', state: 'England', country: 'United Kingdom', type: 'call_center', why: 'Sales and contact centers' },
+  { town: 'Belfast', state: 'Northern Ireland', country: 'United Kingdom', type: 'call_center', why: 'Many contact centers' },
 
   // Canada
   { town: 'Toronto', state: 'Ontario', country: 'Canada', type: 'dental', why: 'Biggest city in Canada' },
@@ -88,6 +96,7 @@ export const BEST_PLACES: BestPlace[] = [
   // United Arab Emirates
   { town: 'Dubai', state: 'Dubai', country: 'United Arab Emirates', type: 'real_estate', why: 'Very active agencies, English' },
   { town: 'Dubai', state: 'Dubai', country: 'United Arab Emirates', type: 'clinic', why: 'Private clinics, rich clients' },
+  { town: 'Dubai', state: 'Dubai', country: 'United Arab Emirates', type: 'call_center', why: 'Sales call centers for property and banks' },
   { town: 'Business Bay, Dubai', state: 'Dubai', country: 'United Arab Emirates', type: 'real_estate', why: 'Area: most agency offices', km: 5 },
   { town: 'Jumeirah, Dubai', state: 'Dubai', country: 'United Arab Emirates', type: 'salon', why: 'Area: salons, spas, beauty clinics', km: 5 },
   { town: 'Dubai Marina, Dubai', state: 'Dubai', country: 'United Arab Emirates', type: 'gym', why: 'Area: expats, many studios', km: 5 },
@@ -106,6 +115,12 @@ export const BEST_PLACES: BestPlace[] = [
   // Singapore
   { town: 'Singapore', state: '', country: 'Singapore', type: 'clinic', why: 'English-speaking, high spend' },
   { town: 'Orchard, Singapore', state: '', country: 'Singapore', type: 'salon', why: 'Area: beauty and aesthetic clinics', km: 5 },
+
+  // Philippines and South Africa (call centers)
+  { town: 'Makati, Manila', state: 'Metro Manila', country: 'Philippines', type: 'call_center', why: 'Area: many BPO offices', km: 10 },
+  { town: 'Cebu City', state: 'Cebu', country: 'Philippines', type: 'call_center', why: 'Second big BPO city' },
+  { town: 'Cape Town', state: 'Western Cape', country: 'South Africa', type: 'call_center', why: 'Call centers for the UK and Australia' },
+  { town: 'Johannesburg', state: 'Gauteng', country: 'South Africa', type: 'call_center', why: 'Many contact centers' },
 
   // Saudi Arabia
   { town: 'Riyadh', state: 'Riyadh', country: 'Saudi Arabia', type: 'clinic', why: 'Many new private clinics' },

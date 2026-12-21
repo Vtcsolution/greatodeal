@@ -1,6 +1,6 @@
 import { nextBestTime } from './bestTime';
 import { isNoColdEmailCountry } from './country';
-import { buildEmail, BuiltEmail, PitchSettings, TrackedLink } from './pitch';
+import { buildEmail, BuiltEmail, PitchSettings, pitchFor, TrackedLink } from './pitch';
 import { Signals } from './siteExtract';
 
 /**
@@ -117,7 +117,7 @@ export async function sendOne(store: OutreachStore, deps: SendDeps, companyId: s
   let email: BuiltEmail;
   let messageId: string;
   try {
-    email = buildEmail(company, deps.settings, { kind, trackId, baseUrl: deps.baseUrl, firstSubject: company.firstSubject });
+    email = buildEmail(company, pitchFor(company.businessType, deps.settings), { kind, trackId, baseUrl: deps.baseUrl, firstSubject: company.firstSubject });
     messageId = await deps.mailer.send({ ...email, inReplyTo: kind === 'followup' && company.firstMessageId ? company.firstMessageId : undefined });
   } catch (err) {
     const message = err instanceof Error && err.message ? err.message : 'The mail server refused the email.';

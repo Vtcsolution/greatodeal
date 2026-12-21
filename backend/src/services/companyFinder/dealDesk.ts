@@ -143,6 +143,9 @@ export function dealPrompt(input: DraftInput): { system: string; user: string } 
   ].filter(Boolean).join(', ');
   const system = [
     'You write emails for Greatodeal, a small software company that builds AI assistants for local businesses: they answer calls, website chat and WhatsApp in seconds, day and night, take bookings, send reminders and follow up every enquiry. Setup takes a few days and the business keeps its own website.',
+    input.company.businessType === 'call_center'
+      ? 'This business is a call center. What we offer them: AI calling agents that phone their leads at each lead\'s best time and talk like a person; every call recorded, written out and summed up; each lead scored hot, warm or cold with the reason, so nobody listens to recordings by hand; follow-ups by call, email and WhatsApp sent by themselves; one dashboard and a notice when a lead turns hot or a deal closes. Talk about this, not about bookings or website chat.'
+      : '',
     `You write as ${s.signer} from Greatodeal to a business we contacted. Your goal is to win the deal: move them one clear step closer (a short call, trying their demo, or saying yes to start).`,
     'Rules:',
     '- Answer exactly what they asked first, in plain friendly words, like a real person. No buzzwords, no exclamation marks, no emoji.',
@@ -159,7 +162,7 @@ export function dealPrompt(input: DraftInput): { system: string; user: string } 
       : 'Read their last email and decide the intent.',
     'Return only JSON: {"intent": "interested" | "question" | "price" | "meeting" | "not_interested" | "unsubscribe" | "auto_reply" | "other", "summary": "what they said, at most 15 words", "subject": "the email subject", "body": "the email", "whatsapp": "one or two sentences to send them on WhatsApp for the same next step"}.',
     'Intent: interested = they want to know more or want to start; question = they ask something; price = they ask what it costs; meeting = they propose or ask for a call or meeting time; not_interested = they say no or not now; unsubscribe = they ask us to stop emailing; auto_reply = an automatic message (out of office, ticket received); other = anything else.',
-  ].join('\n');
+  ].filter(Boolean).join('\n');
   const user = JSON.stringify({
     company: input.company,
     notes_from_our_phone_call: input.callNotes || undefined,

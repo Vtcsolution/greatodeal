@@ -5,8 +5,10 @@ export interface BusinessType {
   osm: Array<[string, string]>;
   /** Free-text query for TomTom and Google. */
   query: string;
-  /** Geoapify Places categories. */
+  /** Geoapify Places categories. Empty: Geoapify has no category for it and is skipped. */
   geoapify: string[];
+  /** OpenStreetMap offices whose name matches this (case ignored), for kinds that are rarely tagged. */
+  osmName?: string;
 }
 
 export const BUSINESS_TYPES: BusinessType[] = [
@@ -23,6 +25,14 @@ export const BUSINESS_TYPES: BusinessType[] = [
     id: 'home_services', label: 'Home services',
     osm: [['craft', 'plumber'], ['craft', 'electrician'], ['craft', 'hvac'], ['craft', 'roofer'], ['craft', 'painter'], ['craft', 'carpenter'], ['craft', 'gardener'], ['shop', 'locksmith']],
     query: 'plumber electrician', geoapify: ['service.cleaning', 'service.locksmith'],
+  },
+  {
+    // Hardly any call center is tagged as one on OpenStreetMap, so offices are also matched by name.
+    id: 'call_center', label: 'Call centers',
+    osm: [['office', 'call_centre'], ['office', 'call_center'], ['office', 'telemarketing']],
+    // no backslashes: Overpass reads the pattern inside a quoted string
+    osmName: 'call ?cent(er|re)|contact ?cent(er|re)|telemarketing|(^| )bpo( |$)|outsourcing',
+    query: 'call center', geoapify: [],
   },
 ];
 

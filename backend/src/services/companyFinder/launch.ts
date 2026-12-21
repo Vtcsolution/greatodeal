@@ -54,9 +54,14 @@ export async function launchSearch(request: SearchRequest): Promise<Launched> {
   const use = (id: SourceName) => request.wanted === 'all' || request.wanted === id;
   if (use('osm')) sources.osm = (t, a) => searchOsm(t, a, sourceDeps);
   if (use('tomtom') && keys.tomtom) sources.tomtom = (t, a) => searchTomTom(t, a, keys.tomtom!, sourceDeps);
-  if (use('geoapify') && keys.geoapify) sources.geoapify = (t, a) => searchGeoapify(t, a, keys.geoapify!, sourceDeps);
+  // Geoapify searches by category only; a kind it has no category for would bring back the wrong businesses
+  if (use('geoapify') && keys.geoapify && request.type.geoapify.length > 0) sources.geoapify = (t, a) => searchGeoapify(t, a, keys.geoapify!, sourceDeps);
   if (use('google') && keys.google) sources.google = (t, a) => searchGoogle(t, a, keys.google!, sourceDeps);
-  if (Object.keys(sources).length === 0) return { ok: false, status: 400, message: 'This source needs a key. Add one first.' };
+  if (Object.keys(sources).length === 0) {
+    const message = request.wanted === 'geoapify' && keys.geoapify ? `Geoapify cannot search for ${request.type.label.toLowerCase()}. Pick All or another source.`
+      : 'This source needs a key. Add one first.';
+    return { ok: false, status: 400, message };
+  }
 
   const { type, town, country, radiusKm } = request;
   const searchId = await createSearch({ businessType: type.id, town, country, radiusKm, autopilot: !!request.autopilot });
