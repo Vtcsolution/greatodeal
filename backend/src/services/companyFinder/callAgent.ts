@@ -498,7 +498,7 @@ async function realCrm(method: string, path: string, body?: unknown): Promise<an
   try {
     res = await fetch(`${url}/api/partner${path}`, {
       method, headers: { ...(key ? { 'X-Partner-Key': key } : {}), 'Content-Type': 'application/json' },
-      body: body === undefined ? undefined : JSON.stringify(body), signal: AbortSignal.timeout(150_000), // it reads their website first
+      body: body === undefined ? undefined : JSON.stringify(body), signal: AbortSignal.timeout(path === '/demo' ? 300_000 : 150_000), // a demo: every page of their website is read first
     });
   } catch {
     throw new CallError('The demo engine did not answer.');
@@ -1155,7 +1155,7 @@ export function demoBrief(row: any, call: any, agentName: string): string {
 /* The demo goes in three steps: made in the CRM (state "ready", waiting for the admin's OK), approved (it has a
    time: the company's own calling hours), sent. Until it is sent, the login is kept encrypted on the call. */
 
-interface DemoData { link: string; login: string; email: string; password: string; page: string; days: number; learned: boolean }
+interface DemoData { link: string; login: string; email: string; password: string; page: string; days: number; learned: boolean; pages?: number }
 
 function readDemo(stored: string): DemoData | null {
   try {
@@ -1167,7 +1167,7 @@ function readDemo(stored: string): DemoData | null {
 
 function demoEmail(row: any, call: any, data: DemoData, agentName: string, postalAddress: string) {
   const values: Record<string, string> = {
-    who: (call.contact_name || '').trim().split(/\s+/)[0] || 'there', agent: agentName, learned: data.learned ? ', and it has read your website' : '',
+    who: (call.contact_name || '').trim().split(/\s+/)[0] || 'there', agent: agentName, learned: data.learned ? ', and it has read every page of your website' : '',
     link: data.link, login: data.login, loginEmail: data.email, password: data.password, page: data.page || data.link, days: String(data.days || 30),
   };
   const fill = (text: string) => text.replace(/\{(who|agent|learned|link|login|loginEmail|password|page|days)\}/g, (_m, k) => values[k]);
@@ -1183,8 +1183,11 @@ const demoNote = (callId: number, text: string, failed = true) =>
   db().query(`UPDATE company_calls SET demo_note = $2, demo_tries = demo_tries + $3, updated_at = now() WHERE id = $1`, [callId, text.slice(0, 300), failed ? 1 : 0]).then(() => text.slice(0, 300));
 
 /**
- * Step 1. The company asked for a demo on the phone: its own workspace is made in the CRM (trained with what we
- * know, its website read there). Nothing is emailed: it waits for the admin's OK. force: made again (new password).
+ * Step 1. The company asked for a demo on the phone: its own workspace is made in the CRM. The demo maker reads
+ * EVERY page of its website first and trains the chat and the phone assistant with it; when the site cannot be read
+ * no demo is made (tried again, three times, then the admin is told). A company with no website gets no demo by
+ * itself: the admin can make one from the call alone with "Make the demo". Nothing is emailed: it waits for the
+ * admin's OK. force: made again by the admin (new password).
  */
 export async function makeDemo(callId: number, force = false, now: Date = new Date()): Promise<string | null> {
   const call = (await db().query('SELECT * FROM company_calls WHERE id = $1', [callId])).rows[0];
@@ -1196,20 +1199,36 @@ export async function makeDemo(callId: number, force = false, now: Date = new Da
   if (row.unsubscribed) return demoNote(callId, 'Not sent: they asked for no more emails.');
   if (!to) return demoNote(callId, 'Not sent: no email address we can use. Check the words of the call.');
   const s = await getCallSettings();
+  const website = String(row.website || '').trim();
+  if (!website && !force) {
+    // nothing to read: never made by itself; the admin decides
+    await db().query(`UPDATE company_calls SET demo_tries = 3, demo_note = $2, updated_at = now() WHERE id = $1`,
+      [callId, 'Waiting: this company has no website for the AI to read. Press Make the demo to make it from the call alone.']);
+    await outside.tell(`Demo not made: ${row.name} has no website`, `${row.name} asked for a demo, but it has no website for the AI to read and learn. Open Demos and press Make the demo to make it from the call alone.`,
+      { companyId: String(row.id), callId: String(callId), page: 'demos' });
+    return 'Waiting: no website to read.';
+  }
   let made: any;
   try {
     made = await outside.crm('POST', '/demo', {
       name: row.name, email: to, kind: typeWords(row.business_type), city: row.town || '', country: row.country_code || row.country || '',
-      timezone: timeZoneFor(row.country_code, row.search_lon), phone: row.phone || '', website: row.website || '', contact_name: call.contact_name || '',
-      agent_name: s.agentName, brief: demoBrief(row, call, s.agentName),
+      timezone: timeZoneFor(row.country_code, row.search_lon), phone: row.phone || '', website, contact_name: call.contact_name || '',
+      agent_name: s.agentName, brief: demoBrief(row, call, s.agentName), require_site: !!website,
     });
   } catch (err) {
-    return demoNote(callId, `Not sent: ${(err instanceof Error ? err.message : 'the demo engine did not answer').slice(0, 200)}`);
+    const note = await demoNote(callId, `Not made: ${(err instanceof Error ? err.message : 'the demo engine did not answer').slice(0, 200)}`);
+    if (Number(call.demo_tries) + 1 >= 3) {
+      await outside.tell(`Demo not made: ${row.name}`, `The demo for ${row.name} was not made after three tries. ${note}`,
+        { companyId: String(row.id), callId: String(callId), page: 'demos' });
+    }
+    return note;
   }
   if (!made?.link || !made?.password) return demoNote(callId, 'Not sent: the demo engine gave no login.');
+  const pages = Number(made.site?.pages) || 0;
   const data: DemoData = { link: made.link, login: made.login || '', email: made.email || to, password: made.password, page: made.page || '', days: Number(made.days) || 30,
-    learned: !!made.site && !made.site.error };
-  const note = 'Made. Waiting for your OK before it is emailed.';
+    learned: !!made.site && !made.site.error, pages };
+  const read = data.learned ? `Made after reading ${pages ? `${pages} page${pages === 1 ? '' : 's'}` : 'the pages'} of their website; the chat and phone assistant learned them.` : 'Made from the call alone (no website read).';
+  const note = `${read} Waiting for your OK before it is emailed.`;
   await db().query(
     `UPDATE company_calls SET demo_state = 'ready', demo_data = $2, demo_url = $3, demo_note = $4, demo_id = $5, demo_sent_at = NULL, demo_send_at = NULL, updated_at = now() WHERE id = $1`,
     [callId, encryptSecret(JSON.stringify(data)), data.page.slice(0, 300), note, Number(made.id) || null]

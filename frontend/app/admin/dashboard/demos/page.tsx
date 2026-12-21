@@ -183,7 +183,7 @@ export default function DemosPage() {
       {data && data.items.length === 0 && (
         <div className={`${panel} p-4 text-[16px] text-[#e2ded2] space-y-2`}>
           <p className="font-semibold">{only === 'ready' ? 'No demo is waiting for your OK.' : only === 'any' ? 'No demo is made yet.' : 'Nothing here yet.'}</p>
-          <p>A demo is made by itself within about 5 minutes after a company says yes on the phone. To make one now, open Calls, press Hot, and on the company's card press Make the demo.</p>
+          <p>A demo is made by itself after a company says yes on the phone: first every page of its website is read and the chat and phone assistant learn it, then the demo is made (a few minutes). No website, or it cannot be read: no demo, and you are told. To make one now, open Calls, press Hot, and on the company's card press Make the demo.</p>
           <Link href="/admin/dashboard/calls" className="inline-block font-semibold text-[#8fd18c] hover:underline">Open Calls</Link>
         </div>
       )}

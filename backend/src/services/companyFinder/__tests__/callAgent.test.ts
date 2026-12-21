@@ -308,7 +308,7 @@ test('AI call agent', async (t) => {
       }
       asked.push({ method, path, body });
       n += 1;
-      return { ok: true, id: 41, link: `https://crm.example/go/token${n}`, login: 'https://crm.example/login', page: 'https://crm.example/c/bright', email: body.email, password: `pass-word-${n}`, days: 30, site: { items: 4 } };
+      return { ok: true, id: 41, link: `https://crm.example/go/token${n}`, login: 'https://crm.example/login', page: 'https://crm.example/c/bright', email: body.email, password: `pass-word-${n}`, days: 30, site: { items: 4, pages: 12 } };
     };
     forgetEngine();
     assert.equal(await crmReady(), true);
@@ -328,8 +328,11 @@ test('AI call agent', async (t) => {
     assert.equal(asked[0].body.email, 'emma@bright.example');
     assert.equal(asked[0].body.name, 'Bright');
     assert.ok(asked[0].body.brief.includes('The owner wants the details.') && asked[0].body.brief.includes('no live chat'));
+    assert.equal(asked[0].body.require_site, true, 'no demo unless every page of its website is read and learned');
+    assert.equal(asked[0].body.website, 'https://bright.example');
     let call = await state();
     assert.equal(call.demo_state, 'ready');
+    assert.equal(call.demo_note, 'Made after reading 12 pages of their website; the chat and phone assistant learned them. Waiting for your OK before it is emailed.');
     assert.equal(call.demo_url, 'https://crm.example/c/bright');
     assert.ok(!call.demo_data.includes('pass-word-1'), 'the login is kept encrypted');
     assert.ok(told.includes('Demo ready for your OK: Bright'));
@@ -347,7 +350,7 @@ test('AI call agent', async (t) => {
     const preview = await demoPreview(call.id);
     assert.equal(preview.to, 'emma@bright.example');
     assert.equal(preview.subject, 'Your Bright AI assistant is live. Talk to it');
-    for (const piece of ['Hi Emma,', 'https://crm.example/go/token1', 'Email: emma@bright.example', 'Password: pass-word-1', 'it has read your website', 'Unsubscribe']) {
+    for (const piece of ['Hi Emma,', 'https://crm.example/go/token1', 'Email: emma@bright.example', 'Password: pass-word-1', 'it has read every page of your website', 'Unsubscribe']) {
       assert.ok(preview.text.includes(piece), piece);
     }
     assert.ok(!/\{[a-zA-Z]+\}/.test(preview.text), 'no empty slot left in the email');
@@ -412,8 +415,24 @@ test('AI call agent', async (t) => {
     };
     for (let i = 0; i < 5; i++) await demoTick(TUESDAY);
     const failed = await state();
-    assert.equal(failed.demo_note, 'Not sent: The demo engine said: no.');
+    assert.equal(failed.demo_note, 'Not made: The demo engine said: no.');
     assert.equal(failed.demo_tries, 3);
+    assert.ok(told.includes('Demo not made: Bright'), 'the admin is told after the third try');
+
+    // no website: never made by itself; the admin can make it from the call alone
+    await db.query(`UPDATE company_calls SET demo_state = '', demo_data = '', demo_note = '', demo_tries = 0 WHERE id = $1`, [call.id]);
+    await db.query(`UPDATE companies SET website = '' WHERE id = $1`, [call.company_id]);
+    (outside as any).crm = works;
+    const askedBefore = asked.length;
+    await demoTick(TUESDAY);
+    await demoTick(TUESDAY);
+    assert.equal(asked.length, askedBefore, 'nothing asked of the demo maker');
+    assert.ok((await state()).demo_note.startsWith('Waiting: this company has no website'));
+    assert.ok(told.includes('Demo not made: Bright has no website'));
+    await makeDemo(call.id, true);
+    assert.equal(asked[asked.length - 1].body.require_site, false);
+    assert.equal((await state()).demo_state, 'ready');
+    await db.query(`UPDATE companies SET website = 'https://bright.example' WHERE id = $1`, [call.company_id]);
 
     // what the company does in its demo: kept on its card once, and the admin is told once per round
     const { demoActivityOf, demoActivityTick } = require('../callAgent');
