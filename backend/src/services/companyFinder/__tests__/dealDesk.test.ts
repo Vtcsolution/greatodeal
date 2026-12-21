@@ -7,7 +7,7 @@ import { ensureFinderSchema, forgetSchemaForTests } from '../../../db/finderSche
 import { threadOutside } from '../mailThread';
 import { markCompanyReplied } from '../pgOutreach';
 import {
-  dealOutside, dealPrompt, draftDue, getDealSettings, isAutomaticMail, listDeals, nudgeTick, parseDraft, replyIn, saveDealSettings, sendAnswer, sendDue, skipAnswer,
+  catchUpReplies, dealOutside, dealPrompt, draftDue, getDealSettings, isAutomaticMail, listDeals, looksAutomatic, nudgeTick, parseDraft, replyIn, saveDealSettings, sendAnswer, sendDue, skipAnswer,
 } from '../dealDesk';
 
 // The deal desk against a real PostgreSQL engine inside the test. The AI and the mail sender are fakes;
@@ -116,14 +116,15 @@ test('deal desk', async (t) => {
     assert.match(await sendAnswer(Number((await one('SELECT id FROM deal_answers WHERE company_id = $1', [brightId])).id)), /sent already/, 'never twice');
   });
 
-  await t.test('a meeting time waits for the admin, who can change the words before sending', async () => {
+  await t.test('a meeting time is answered by itself too, and the admin can still change the words first', async () => {
     const id = await addCompany('Oak Lane', 'hello@oaklane.example');
-    aiReply = { intent: 'meeting', summary: 'Can do Thursday 3pm', subject: 'Re: hello', body: 'Thank you, I will confirm shortly.\n\nZia Shafique\nGreatodeal', whatsapp: '' };
+    aiReply = { intent: 'meeting', summary: 'Can do Thursday 3pm', subject: 'Re: hello', body: 'Thursday 3pm suits us, Zia will call you then.\n\nZia Shafique\nGreatodeal', whatsapp: '' };
     await replyIn({ from: 'hello@oaklane.example', subject: 'hello', text: 'Thursday 3pm works', at: TUESDAY, messageId: 'm2@oaklane.example' });
     await draftDue(TUESDAY);
     const a = await one('SELECT * FROM deal_answers WHERE company_id = $1', [id]);
     assert.equal(a.state, 'ready');
-    assert.equal(a.send_at, null, 'not by itself');
+    assert.equal(new Date(a.send_at).getTime(), TUESDAY.getTime() + 5 * 60000, 'goes by itself, nobody waits');
+    assert.match(aiCalls[aiCalls.length - 1].system, /accept it warmly/);
     assert.equal(await sendAnswer(Number(a.id), { body: 'Thursday 3pm is booked. Invite follows.' }), '');
     assert.equal(sent[sent.length - 1].body, 'Thursday 3pm is booked. Invite follows.');
   });
@@ -145,12 +146,19 @@ test('deal desk', async (t) => {
     assert.deepEqual(await replyIn({ from: 'info@elm.example', subject: 'Re: x', text: 'hello', at: TUESDAY, messageId: 'm5@elm.example' }), []);
   });
 
-  await t.test('older mail found on a re-read gets an answer, but it waits for the admin', async () => {
+  await t.test('older mail found on a re-read is answered by itself, unless we already wrote to them after it', async () => {
     const id = await addCompany('Birch Dental', 'info@birch.example');
     aiReply = { intent: 'interested', summary: 'Wants to know more', subject: 'Re: x', body: 'Hi,\n\nZia Shafique\nGreatodeal', whatsapp: '' };
     await replyIn({ from: 'info@birch.example', subject: 'x', text: 'Tell me more', at: TUESDAY, messageId: 'm6@birch.example', live: false });
     await draftDue(TUESDAY);
-    assert.equal((await one('SELECT send_at FROM deal_answers WHERE company_id = $1', [id])).send_at, null);
+    assert.notEqual((await one('SELECT send_at FROM deal_answers WHERE company_id = $1', [id])).send_at, null, 'nobody answered it: it goes');
+
+    const done = await addCompany('Aspen Dental', 'info@aspen.example');
+    await db.query(`INSERT INTO company_mail (company_id, kind, to_address, subject, body, sent_at) VALUES ($1, 'reply', 'info@aspen.example', 'Re: x', 'Answered by hand', $2)`,
+      [done, new Date(TUESDAY.getTime() + 3600000).toISOString()]);
+    await replyIn({ from: 'info@aspen.example', subject: 'x', text: 'Tell me more', at: TUESDAY, messageId: 'm6@willow.example', live: false });
+    await draftDue(TUESDAY);
+    assert.equal((await one('SELECT send_at FROM deal_answers WHERE company_id = $1', [done])).send_at, null, 'answered by hand already: waits');
   });
 
   await t.test('when the AI cannot answer, a safe plain answer waits for the admin', async () => {
@@ -170,7 +178,8 @@ test('deal desk', async (t) => {
     await replyIn({ from: 'info@maple.example', subject: 'x', text: 'Price?', at: TUESDAY, messageId: 'm8@maple.example' });
     await draftDue(TUESDAY);
     await db.query(`UPDATE deal_answers SET state = 'skipped' WHERE company_id = $1 AND state IN ('drafting', 'ready')`, [id]); // what sendReply does
-    assert.equal(await sendDue(new Date(TUESDAY.getTime() + 3600000)), 0);
+    await sendDue(new Date(TUESDAY.getTime() + 3600000));
+    assert.equal(sent.filter((m) => m.companyId === id).length, 0);
     const a = await one('SELECT id FROM deal_answers WHERE company_id = $1', [id]);
     await skipAnswer(Number(a.id));
     assert.equal((await one('SELECT state FROM deal_answers WHERE id = $1', [a.id])).state, 'skipped');
@@ -223,5 +232,51 @@ test('deal desk', async (t) => {
     assert.match(p.system, /wa\.me\/923000000000/);
     assert.match(p.system, /Setup 500 USD/);
     assert.match(p.system, /Do not invent one/);
+    // our number is always in the email, and what they asked for on the call is given now
+    assert.match(p.system, /Our phone and WhatsApp number: \+923000000000/);
+    assert.match(p.system, /Give them what they asked for, now/);
+    assert.match(p.system, /do not greet the email with that name/);
+  });
+
+  await t.test('"we got your email" answers are recognised by their words; a short real answer is not', () => {
+    assert.equal(looksAutomatic('RE: OSIM: enquiries', "Thank you for your email enquiry. We've received your request, and a dedicated team member will be assigned to assist you within 48 business hours."), true);
+    assert.equal(looksAutomatic('Re: x', 'Thank you for your enquiry. Your message has been safely received and will be passed on to the appropriate member of our team.'), true);
+    assert.equal(looksAutomatic('HHY Auto Reply Re: x', 'Thank you'), true);
+    assert.equal(looksAutomatic('Re: x', 'We will respond to any other client emails within 5-7 business days. Thank you for your patience.'), true);
+    assert.equal(looksAutomatic('Re: Marshall Auto Care: enquiries', 'Hi,\n\nPls send\n\nSent from Outlook for Android'), false);
+    assert.equal(looksAutomatic('RE: x', 'Thank you for your email.\n\nPlease UNSUBSCRIBE\n\nJennie Thomson'), false, 'an unsubscribe is a real answer');
+    assert.equal(looksAutomatic('Re: x', 'Yes please, send me the details and call me on Friday.'), false);
+  });
+
+  await t.test('an answer written at night goes at the start of their working day, never at night', async () => {
+    const id = await addCompany('Night Owl Dental', 'info@nightowl.example', { time_zone: 'Australia/Sydney', country_code: 'au' });
+    aiReply = { intent: 'interested', summary: 'Send details', subject: 'Re: x', body: 'Hi\n\nZia Shafique\nGreatodeal', whatsapp: '' };
+    const night = at('2026-03-03T12:00:00Z'); // 23:00 in Sydney
+    await replyIn({ from: 'info@nightowl.example', subject: 'x', text: 'send details', at: night, messageId: 'm-night@nightowl.example' });
+    await draftDue(night);
+    const a = await one('SELECT send_at FROM deal_answers WHERE company_id = $1', [id]);
+    assert.equal(new Date(a.send_at).toISOString(), '2026-03-03T21:00:00.000Z', '8 am in Sydney the next morning');
+  });
+
+  await t.test('a real email that was never answered is caught up; automatic answers stop counting as replies', async () => {
+    const missed = await addCompany('Marsh Auto', 'info@marshauto.example', { result: 'replied' });
+    const autoOnly = await addCompany('Robot Yoga', 'hello@robotyoga.example', { result: 'replied' });
+    threadOutside.inbox = async (addresses: string[]) => {
+      if (addresses.includes('info@marshauto.example')) return [{ from: 'info@marshauto.example', subject: 'Re: Marsh Auto: enquiries', text: 'Hi,\n\nPls send', at: TUESDAY }];
+      if (addresses.includes('hello@robotyoga.example')) return [{ from: 'hello@robotyoga.example', subject: 'Re: x', text: "Thanks for reaching out! We've received your message and will get back to you within 48 hours.", at: TUESDAY }];
+      return [];
+    };
+    aiReply = { intent: 'interested', summary: 'Asks us to send the details', subject: 'Re: Marsh Auto', body: 'Hi,\n\nHere are the details.\n\nZia Shafique\nGreatodeal', whatsapp: '' };
+    const got = await catchUpReplies(TUESDAY, true);
+    threadOutside.inbox = async () => [];
+    assert.equal(got.answered, 1);
+    assert.equal(got.reset, 1);
+    const a = await one('SELECT * FROM deal_answers WHERE company_id = $1', [missed]);
+    assert.equal(a.state, 'ready');
+    assert.notEqual(a.send_at, null, 'goes by itself');
+    assert.match(a.their_text, /Pls send/);
+    assert.equal((await one('SELECT result FROM companies WHERE id = $1', [autoOnly])).result, 'waiting');
+    // run again: nothing new
+    assert.deepEqual(await catchUpReplies(TUESDAY, true), { answered: 0, reset: 0 });
   });
 });

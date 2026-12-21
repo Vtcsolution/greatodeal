@@ -1028,7 +1028,7 @@ export const INFO_BODY = [
   '{noticed}Setup takes a few days and your website stays as it is.',
   '',
   INFO_NEXT,
-  '',
+  '{contact}',
   '{agent}',
   'Greatodeal',
   'https://greatodeal.com',
@@ -1049,7 +1049,7 @@ export const INFO_BODY_CALL_CENTER = [
   'And yes, the agent you spoke to today was one of them.',
   '',
   INFO_NEXT,
-  '',
+  '{contact}',
   '{agent}',
   'Greatodeal',
   'https://greatodeal.com',
@@ -1078,7 +1078,10 @@ export async function sendInfo(callId: number, row: any, call: { contactEmail: s
   const noticed = gaps.length ? `What I noticed on your website, and what we would add:\n${gaps.map((g) => `- ${g.add}`).join('\n')}\n\n` : '';
   const base = row.business_type === 'call_center' ? INFO_BODY_CALL_CENTER : INFO_BODY;
   const body = (await crmReady()) ? base.replace(INFO_NEXT, INFO_NEXT_DEMO) : base;
-  const fill = (text: string) => text.replace(/\{who\}/g, who).replace(/\{agent\}/g, s.agentName).replace(/\{noticed\}/g, noticed);
+  // our number, so they can reach us at once (the WhatsApp number on Replies & Deals)
+  const wa = String((await db().query('SELECT whatsapp FROM deal_settings WHERE id = 1').catch(() => ({ rows: [] as any[] }))).rows[0]?.whatsapp || '').replace(/\D/g, '');
+  const contact = wa ? `\nQuestions? Call or WhatsApp us: +${wa} (https://wa.me/${wa}), or just reply to this email.\n\n` : '\n';
+  const fill = (text: string) => text.replace(/\{who\}/g, who).replace(/\{agent\}/g, s.agentName).replace(/\{noticed\}/g, noticed).replace(/\{contact\}/g, contact);
   const email = buildEmail(
     { name: row.name, nameProvisional: !!row.name_provisional, town: row.town || '', businessType: row.business_type || '', domainKey: row.domain_key || '', email: to,
       unsubToken: row.unsub_token || '', signals: row.signals || null },

@@ -61,3 +61,21 @@ export function nextBestTime(from: Date, timeZone: string): Date {
   }
   return from;
 }
+
+/** Working hours for an answer to someone who wrote to us: Monday to Friday, 8 am to 6 pm, in their own time zone. */
+export function inWorkHours(date: Date, timeZone: string): boolean {
+  const { weekday, hour } = localParts(date, timeZone);
+  return !['Sat', 'Sun'].includes(weekday) && hour >= 8 && hour < 18;
+}
+
+/** Now, when it is working hours where they are; otherwise the start of their next working day (8 am). */
+export function nextWorkTime(from: Date, timeZone: string): Date {
+  if (inWorkHours(from, timeZone)) return from;
+  let t = Math.ceil(from.getTime() / STEP_MS) * STEP_MS;
+  const limit = t + 8 * 24 * 60 * 60 * 1000;
+  for (; t <= limit; t += STEP_MS) {
+    const candidate = new Date(t);
+    if (inWorkHours(candidate, timeZone)) return candidate;
+  }
+  return from;
+}

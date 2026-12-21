@@ -8,7 +8,7 @@ import { emitToAdmins } from './../utils/socket';
 import { sendWhatsAppAlert } from '../utils/whatsapp';
 import { pgConfigured } from '../config/pg';
 import { markCompanyReplied } from './companyFinder/pgOutreach';
-import { draftDue, isAutomaticMail, replyIn } from './companyFinder/dealDesk';
+import { looksAutomatic, draftDue, isAutomaticMail, replyIn } from './companyFinder/dealDesk';
 import { withoutQuote } from './companyFinder/mailThread';
 import { MailReaderStatus, plainMailError, shouldAlert, RECENT_REPLY_MS } from './mailReaderStatus';
 
@@ -157,7 +157,8 @@ const processFolder = async (client: ImapFlow, config: FolderConfig): Promise<vo
       // "Find companies": a reply from a company we emailed marks it as replied.
       // A reply that fell into Junk counts too.
       // An out-of-office, "we got your message" or bounce is kept, but is not a reply from a person.
-      const automatic = isAutomaticMail(subject, fromAddr, parsed?.headers as any);
+      const plainText = parsed?.text || String(parsed?.html || '').replace(/<style[\s\S]*?<\/style>/gi, '').replace(/<br\s*\/?>|<\/p>|<\/div>/gi, '\n').replace(/<[^>]+>/g, '');
+      const automatic = isAutomaticMail(subject, fromAddr, parsed?.headers as any) || looksAutomatic(subject, withoutQuote(plainText));
       // older mail read now still counts when a company replied in the last two weeks
       const recent = Date.now() - new Date(date).getTime() < RECENT_REPLY_MS;
       const when = date instanceof Date ? date : new Date(date);

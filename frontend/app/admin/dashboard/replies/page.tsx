@@ -141,10 +141,10 @@ function SettingsPanel({ settings, onSaved }: { settings: Settings; onSaved: (s:
       <div className="flex flex-wrap items-center gap-3">
         <label className="inline-flex items-center gap-2 text-[16px] cursor-pointer">
           <input type="checkbox" className="w-4 h-4 accent-[#3d8547]" checked={s.autoSend} disabled={busy} onChange={(e) => save({ autoSend: e.target.checked })} />
-          Answers go by themselves {s.delayMin} min after they are written
+          Answers go by themselves {s.delayMin} min after they are written, in their working hours
         </label>
         <span className="text-[16px] text-[#b3ae9f]">
-          {s.autoSend ? 'Meeting times and unclear emails always wait for you.' : 'Every answer waits for you to press Send.'}
+          {s.autoSend ? 'Every real email gets its answer, with our WhatsApp number. Automatic "we got your email" messages get none. Written at night, it goes at 8 am their time.' : 'Every answer waits for you to press Send.'}
         </span>
         <button onClick={() => setOpen(!open)} className={`${plainButton} ml-auto`}>
           How answers are written <ChevronDown className={`w-4 h-4 transition-transform ${open ? 'rotate-180' : ''}`} />

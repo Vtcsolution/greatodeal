@@ -2,9 +2,10 @@ import OpenAI from 'openai';
 import { db } from '../../config/pg';
 import { notify } from '../../utils/notify';
 import { sendWhatsAppAlert } from '../../utils/whatsapp';
-import { companyThread, sendReply } from './mailThread';
+import { companyThread, sendReply, withoutQuote } from './mailThread';
 import { cleanEmail, isFreeMailDomain } from './emailPicker';
-import { inBestWindow, nextBestTime } from './bestTime';
+import { inBestWindow, nextBestTime, nextWorkTime } from './bestTime';
+import { timeZoneFor } from './country';
 import { e164 } from './callAgent';
 
 /**
@@ -17,8 +18,8 @@ import { e164 } from './callAgent';
 
 export type Intent = 'interested' | 'question' | 'price' | 'meeting' | 'not_interested' | 'unsubscribe' | 'auto_reply' | 'other';
 const INTENTS: Intent[] = ['interested', 'question', 'price', 'meeting', 'not_interested', 'unsubscribe', 'auto_reply', 'other'];
-// answers that go out by themselves when the switch is on; a meeting time or an unclear email waits for the admin
-const AUTO_INTENTS = new Set<Intent>(['interested', 'question', 'price']);
+// answers that go out by themselves when the switch is on: every real email from a person gets its answer
+const AUTO_INTENTS = new Set<Intent>(['interested', 'question', 'price', 'meeting', 'other']);
 const MAX_DRAFT_TRIES = 3;
 
 export interface DealSettings { autoSend: boolean; delayMin: number; bookingLink: string; whatsapp: string; offer: string; signer: string; nudges: number; nudgeDays: number }
@@ -67,6 +68,21 @@ export function isAutomaticMail(subject: string, from: string, headers?: { get(n
   if (auto && auto !== 'no') return true;
   if (h('x-autoreply') || h('x-autorespond') || h('x-autoreply-from')) return true;
   return /^(auto_reply|bulk|junk|list)$/.test(h('precedence'));
+}
+
+// what "we got your email, we will answer later" messages say; a person who writes back does not say this
+const AUTO_WORDS = [
+  /\bauto(matic)?[ -]?(reply|response)\b/i, /\bout of (the )?office\b/i, /\bthis is an automat(ed|ic) (message|reply|response|email)/i,
+  /\bwe('ve| have) received your (email|e-mail|message|request|enquiry|inquiry)/i, /\byour (email|e-mail|message|request|enquiry|inquiry) has been (safely )?received/i,
+  /\b(get back to you|respond to you|reply to you|be in touch)\b.{0,60}\bwithin\b/i, /\bwithin \d+(\s*-\s*\d+)? (business |working )?(hours|days)\b/i,
+];
+
+/** An automatic answer recognised by its words (subject and text), for mail whose headers do not say so. */
+export function looksAutomatic(subject: string, text: string): boolean {
+  const s = String(subject || '');
+  if (/\bauto(matic)?[ -]?(reply|response)\b|\bout of (the )?office\b/i.test(s)) return true;
+  const t = String(text || '').slice(0, 1500);
+  return AUTO_WORDS.filter((rx) => rx.test(t)).length >= 1 && t.replace(/\s+/g, ' ').length > 60;
 }
 
 /** The companies an email is from: their own address, a colleague on their own domain, or the email they gave on a call. */
@@ -139,8 +155,9 @@ export function dealPrompt(input: DraftInput): { system: string; user: string } 
   const s = input.settings;
   const step = [
     s.bookingLink ? `book a 10-minute call here: ${s.bookingLink}` : 'reply with a good time for a 10-minute call',
-    s.whatsapp ? `or message us on WhatsApp: https://wa.me/${s.whatsapp}` : '',
+    s.whatsapp ? `or call or message us on WhatsApp: https://wa.me/${s.whatsapp}` : '',
   ].filter(Boolean).join(', ');
+  const phone = s.whatsapp ? `+${s.whatsapp}` : '';
   const system = [
     'You write emails for Greatodeal, a small software company that builds AI assistants for local businesses: they answer calls, website chat and WhatsApp in seconds, day and night, take bookings, send reminders and follow up every enquiry. Setup takes a few days and the business keeps its own website.',
     input.company.businessType === 'call_center'
@@ -150,11 +167,14 @@ export function dealPrompt(input: DraftInput): { system: string; user: string } 
     'Rules:',
     '- Answer exactly what they asked first, in plain friendly words, like a real person. No buzzwords, no exclamation marks, no emoji.',
     '- Keep it short: 40 to 120 words. Use a short list only if they asked for details.',
+    phone ? `- Our phone and WhatsApp number: ${phone} (https://wa.me/${s.whatsapp}). Always put it in the email, on its own line, so they can reach us at once.` : '',
+    '- Give them what they asked for, now, in this email: the details, our phone number, our WhatsApp, a call. Read the notes from our phone call too: if they asked there for our number or for details, this email gives it. Never answer "we will send it later" when you can give it now.',
+    '- Greet a person by name only when that person wrote the email or is the one we spoke to and the email goes to them. If the call notes name someone else to contact (a manager, another branch), do not greet the email with that name; say we will reach that person, and ask for their direct number or email.',
     `- End with ONE clear next step and an easy way to take it: ${step}.`,
     input.demoUrl ? `- They have their own demo: ${input.demoUrl} . Invite them to try it if it fits.` : '- They have no demo link yet. Do not invent one.',
     s.offer ? `- About price or offers, use only these facts: "${s.offer}".` : '- Never name a price. If they ask, say it depends on what they need and offer the short call to give an exact quote.',
     '- Never invent facts, features, clients, discounts or deadlines. Never promise anything not written here.',
-    '- If they suggest a meeting time, thank them and say you will confirm it shortly. Do not confirm it yourself.',
+    `- If they suggest a time for a call or a meeting, accept it warmly, say ${s.signer} will call them then, ask for the best number if we do not have it, and give our WhatsApp in case the time changes.`,
     '- Write in the language of their last email.',
     `- No subject line inside the body. End the body with:\n${s.signer}\nGreatodeal`,
     input.kind === 'nudge'
@@ -231,12 +251,15 @@ export function plainAnswer(s: DealSettings, name: string, demoUrl: string, subj
 
 async function demoAndNotes(companyId: number): Promise<{ demoUrl: string; callNotes: string }> {
   const { rows } = await db().query(
-    `SELECT demo_url, outcome, summary, next_step, contact_name FROM company_calls WHERE company_id = $1 AND status = 'done' ORDER BY id DESC LIMIT 3`,
+    `SELECT demo_url, outcome, summary, next_step, contact_name, transcript FROM company_calls WHERE company_id = $1 AND status = 'done' ORDER BY id DESC LIMIT 3`,
     [companyId]
   );
   const demoUrl = rows.find((r) => r.demo_url)?.demo_url || '';
-  const callNotes = rows.filter((r) => r.summary).map((r) => `${r.outcome}${r.contact_name ? ` (spoke to ${r.contact_name})` : ''}: ${r.summary}${r.next_step ? ` Next: ${r.next_step}` : ''}`).join(' | ');
-  return { demoUrl, callNotes: short(callNotes, 1500) };
+  // their own words on the call: a summary can miss what they asked for (our phone number, a person to call)
+  const said = (t: string) => String(t || '').split('\n').filter((l) => /^User:/.test(l.trim())).map((l) => l.replace(/^\s*User:\s*/, '')).join(' / ');
+  const callNotes = rows.filter((r) => r.summary).map((r) => `${r.outcome}${r.contact_name ? ` (spoke to ${r.contact_name})` : ''}: ${r.summary}${r.next_step ? ` Next: ${r.next_step}` : ''}`
+    + (r.transcript ? ` What they said on the call: "${short(said(r.transcript), 700)}"` : '')).join(' | ');
+  return { demoUrl, callNotes: short(callNotes, 2200) };
 }
 
 const minutes = (n: number) => `${n} minute${n === 1 ? '' : 's'}`;
@@ -255,7 +278,7 @@ async function draftOne(row: any, now: Date): Promise<boolean> {
   // taken, so two runs never write the same answer
   const taken = await db().query(`UPDATE deal_answers SET tries = tries + 1 WHERE id = $1 AND state = 'drafting' AND tries = $2 RETURNING id`, [row.id, row.tries]);
   if (!taken.rows[0]) return false;
-  const c = (await db().query('SELECT id, name, business_type, town, country, website, time_zone, unsubscribed, email FROM companies WHERE id = $1', [row.company_id])).rows[0];
+  const c = (await db().query('SELECT id, name, business_type, town, country, country_code, website, time_zone, unsubscribed, email FROM companies WHERE id = $1', [row.company_id])).rows[0];
   if (!c || c.unsubscribed) {
     await db().query(`UPDATE deal_answers SET state = 'skipped', error = 'They asked for no more emails.' WHERE id = $1`, [row.id]);
     return false;
@@ -309,20 +332,26 @@ async function draftOne(row: any, now: Date): Promise<boolean> {
     return true;
   }
 
-  // an older email found when the mailbox was read again may have been answered by hand already: it waits for the admin
-  const auto = settings.autoSend && !row.hold && (row.kind === 'nudge' || AUTO_INTENTS.has(draft.intent)) && !!to && !note;
+  // an older email found when the mailbox was read again waits for the admin only when we already wrote to them after it
+  const theirAt = row.their_at ? new Date(row.their_at).getTime() : 0;
+  const answeredByHand = row.kind === 'answer' && !!theirAt && conversation.some((m) => m.side === 'us' && m.at && new Date(m.at).getTime() > theirAt);
+  const auto = settings.autoSend && !(row.hold && answeredByHand) && (row.kind === 'nudge' || AUTO_INTENTS.has(draft.intent)) && !!to && !note;
   let sendAt: Date | null = null;
   if (auto) {
     sendAt = new Date(now.getTime() + settings.delayMin * 60000);
-    // a nudge goes in their own working hours; an answer to them goes while they are still there
-    if (row.kind === 'nudge' && !inBestWindow(sendAt, c.time_zone || 'Etc/UTC')) sendAt = nextBestTime(sendAt, c.time_zone || 'Etc/UTC');
+    const zone = c.time_zone || timeZoneFor(c.country_code || '', null);
+    // a nudge goes in their best hours (Tue to Thu morning); an answer goes in their working hours, never at night
+    if (row.kind === 'nudge') { if (!inBestWindow(sendAt, zone)) sendAt = nextBestTime(sendAt, zone); }
+    else sendAt = nextWorkTime(sendAt, zone);
   }
   await db().query(
     `UPDATE deal_answers SET state = 'ready', intent = $2, summary = $3, subject = $4, body = $5, whatsapp = $6, to_address = $7, send_at = $8, error = $9 WHERE id = $1`,
     [row.id, draft.intent, draft.summary, draft.subject, draft.body, draft.whatsapp, to, sendAt ? sendAt.toISOString() : null, note]
   );
   if (row.kind === 'answer') {
-    const when = sendAt ? `It goes by itself in ${minutes(Math.max(0, Math.round((sendAt.getTime() - now.getTime()) / 60000)))} unless you change it.` : 'Open Replies to look at it and send it.';
+    const wait = sendAt ? Math.max(0, Math.round((sendAt.getTime() - now.getTime()) / 60000)) : 0;
+    const when = sendAt ? (wait <= 60 ? `It goes by itself in ${minutes(wait)} unless you change it.` : `It goes by itself at the start of their working day (${sendAt.toISOString().slice(0, 16).replace('T', ' ')} UTC) unless you change it.`)
+      : 'Open Replies to look at it and send it.';
     const said = draft.summary ? `They said: ${draft.summary}.` : `"${row.their_subject || 'their email'}"`;
     await notify('email_replied', `${c.name} replied: answer ready`, `${said} The answer is written. ${when}`, undefined, { companyId: String(c.id), kind: 'deal' });
     sendWhatsAppAlert(`${c.name} replied. ${said} Answer ready. ${when}`);
@@ -424,8 +453,53 @@ export async function nudgeTick(now: Date = new Date()): Promise<number> {
   return rows.length;
 }
 
+/* ---------- catching up ---------- */
+
+let lastCatchUp = 0;
+
+/**
+ * Emails from companies that were never answered: mail saved before the deal desk existed (the inbox reader
+ * does not read a saved email twice), or missed for any other reason. A company whose newest email is theirs,
+ * from a person, gets its answer written now. Companies counted as "replied" only because of an automatic
+ * answer ("we got your email") go back to waiting. Every ten minutes at most.
+ */
+export async function catchUpReplies(now: Date = new Date(), force = false): Promise<{ answered: number; reset: number }> {
+  if (!force && now.getTime() - lastCatchUp < 10 * 60 * 1000) return { answered: 0, reset: 0 };
+  lastCatchUp = now.getTime();
+  const { rows } = await db().query(
+    `SELECT c.id FROM companies c WHERE c.result = 'replied' AND NOT c.unsubscribed
+       AND NOT EXISTS (SELECT 1 FROM deal_answers d WHERE d.company_id = c.id AND d.kind = 'answer' AND d.state <> 'skipped')
+     ORDER BY c.replied_at DESC NULLS LAST LIMIT 40`
+  );
+  let answered = 0;
+  let reset = 0;
+  for (const r of rows) {
+    const thread = await companyThread(Number(r.id)).catch(() => null);
+    if (!thread) continue;
+    const theirs = thread.items.filter((m) => m.side === 'them' && m.from && !isAutomaticMail(m.subject, m.from) && !looksAutomatic(m.subject, m.text));
+    const last = thread.items[thread.items.length - 1];
+    const lastTheirs = theirs[theirs.length - 1];
+    if (!lastTheirs) {
+      // only automatic answers: not a reply from a person, unless they talked to us on the phone
+      const talked = (await db().query(`SELECT 1 FROM company_calls WHERE company_id = $1 AND outcome IN ('interested', 'callback') LIMIT 1`, [r.id])).rows[0];
+      const anyTheirs = thread.items.some((m) => m.side === 'them');
+      if (!talked && anyTheirs) {
+        await db().query(`UPDATE companies SET result = 'waiting', updated_at = now() WHERE id = $1 AND result = 'replied'`, [r.id]);
+        reset += 1;
+      }
+      continue;
+    }
+    if (last !== lastTheirs && last.side === 'us') continue; // we wrote after their email: nothing left to answer
+    const got = await replyIn({ from: lastTheirs.from, subject: lastTheirs.subject, text: withoutQuote(lastTheirs.text), at: lastTheirs.at ? new Date(lastTheirs.at) : now, live: true });
+    if (got.length) answered += 1;
+  }
+  if (answered) await draftDue(now);
+  return { answered, reset };
+}
+
 /** One turn of the deal desk: write, send what is due, nudge the quiet ones. */
 export async function dealTick(now: Date = new Date()): Promise<void> {
+  await catchUpReplies(now).catch((err) => console.error('deal desk catch-up error:', err instanceof Error ? err.message : 'unknown'));
   await draftDue(now);
   await sendDue(now);
   await nudgeTick(now);
