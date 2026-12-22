@@ -3,9 +3,12 @@
 import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { Check, Copy, Lightbulb, Loader2, RotateCw, Save, Target } from 'lucide-react';
-import { growthApi } from '@/lib/api';
+import { closingApi, growthApi } from '@/lib/api';
 import { KIT, NICHES, OFFER, PLAN } from '@/lib/marketingKit';
 import { apiMessage, chip, errorBox, input, panel, plainButton, primaryButton, textarea } from '../find-companies/shared';
+import Autopilot from './Autopilot';
+import Deals from './Deals';
+import type { Closing } from './types';
 
 type Step = 'messages' | 'replies' | 'demos' | 'meetings' | 'pilots' | 'clients';
 type TargetKey = Step | 'liRequests' | 'videos';
@@ -14,7 +17,7 @@ type ManualKey = 'liRequests' | 'videos' | 'meetings' | 'pilots' | 'clients';
 interface Week {
   start: string;
   current: boolean;
-  auto: { emails: number; liSent: number; replies: number; demos: number; calls: number };
+  auto: { emails: number; liSent: number; replies: number; demos: number; calls: number; meetings: number; pilots: number; clients: number; liRequests: number };
   manual: Record<ManualKey, number> & { note: string };
   funnel: Record<Step, number>;
 }
@@ -31,16 +34,16 @@ const STEPS: Array<{ key: Step; label: string; how: string }> = [
   { key: 'messages', label: 'Messages sent', how: 'Emails + LinkedIn messages, counted by themselves' },
   { key: 'replies', label: 'Replies', how: 'Email replies + LinkedIn chats that answered' },
   { key: 'demos', label: 'Demos sent', how: 'Demo emails that went out' },
-  { key: 'meetings', label: 'Calls and meetings', how: 'AI calls where someone talked + meetings you type' },
-  { key: 'pilots', label: 'Pilots started', how: 'You type it' },
-  { key: 'clients', label: 'Paid clients', how: 'You type it' },
+  { key: 'meetings', label: 'Calls and meetings', how: 'AI calls where someone talked + meetings asked for' },
+  { key: 'pilots', label: 'Pilots started', how: 'Free pilots started' },
+  { key: 'clients', label: 'Paid clients', how: 'Deals won by a payment' },
 ];
 const MANUAL: Array<{ key: ManualKey; label: string }> = [
-  { key: 'liRequests', label: 'LinkedIn requests' },
   { key: 'videos', label: 'Videos posted' },
-  { key: 'meetings', label: 'Meetings' },
-  { key: 'pilots', label: 'Pilots started' },
-  { key: 'clients', label: 'Paid clients' },
+  { key: 'liRequests', label: 'LinkedIn requests by hand' },
+  { key: 'meetings', label: 'Other meetings' },
+  { key: 'pilots', label: 'Other pilots' },
+  { key: 'clients', label: 'Other paid clients' },
 ];
 const TARGETS: Array<{ key: TargetKey; label: string }> = [
   ...STEPS.map(({ key, label }) => ({ key, label })),
@@ -77,7 +80,8 @@ function CopyButton({ text }: { text: string }) {
 /** Growth plan: this week's sales numbers against the targets, the marketing kit, and the 30-day plan. */
 export default function GrowthPage() {
   const [data, setData] = useState<Overview | null>(null);
-  const [tab, setTab] = useState<'numbers' | 'kit' | 'plan'>('numbers');
+  const [tab, setTab] = useState<'numbers' | 'auto' | 'deals' | 'kit' | 'plan'>('numbers');
+  const [closing, setClosing] = useState<Closing | null>(null);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const [weekStart, setWeekStart] = useState('');
@@ -95,6 +99,11 @@ export default function GrowthPage() {
     }
   }, []);
   useEffect(() => { load(); }, [load]);
+  useEffect(() => {
+    if ((tab === 'auto' || tab === 'deals') && !closing) {
+      closingApi.overview().then((r) => setClosing(r.data.data)).catch((e) => setError(apiMessage(e, 'Could not load the deals.')));
+    }
+  }, [tab, closing]);
 
   // the typing boxes follow the week picked
   const week = data?.weeks.find((w) => w.start === weekStart) || data?.weeks[0];
@@ -172,6 +181,8 @@ export default function GrowthPage() {
 
       <div className="flex flex-wrap gap-2 mb-5">
         <button className={chip(tab === 'numbers')} onClick={() => setTab('numbers')}>This week</button>
+        <button className={chip(tab === 'auto')} onClick={() => setTab('auto')}>Autopilot</button>
+        <button className={chip(tab === 'deals')} onClick={() => setTab('deals')}>Deals</button>
         <button className={chip(tab === 'kit')} onClick={() => setTab('kit')}>Marketing kit</button>
         <button className={chip(tab === 'plan')} onClick={() => setTab('plan')}>30-day plan ({planDone}/{planAll})</button>
       </div>
@@ -226,7 +237,7 @@ export default function GrowthPage() {
 
           <div className={`${panel} p-4`}>
             <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
-              <h2 className="font-semibold">Numbers only you know</h2>
+              <h2 className="font-semibold">Numbers the system cannot see <span className="font-normal text-[14px] text-[#a8a395]">(added on top of what it counts)</span></h2>
               <select className={`${input} w-auto`} value={week?.start || ''} onChange={(e) => setWeekStart(e.target.value)}>
                 {data.weeks.map((w) => <option key={w.start} value={w.start}>{w.current ? 'This week' : weekLabel(w.start)}</option>)}
               </select>
@@ -261,7 +272,7 @@ export default function GrowthPage() {
                     {STEPS.map((s) => (
                       <td key={s.key} className={`py-1.5 px-2 text-right ${w.funnel[s.key] >= data.targets[s.key] && data.targets[s.key] ? 'text-[#6fbf73]' : ''}`}>{w.funnel[s.key]}</td>
                     ))}
-                    <td className="py-1.5 px-2 text-right">{w.manual.liRequests}</td>
+                    <td className="py-1.5 px-2 text-right">{w.auto.liRequests + w.manual.liRequests}</td>
                     <td className="py-1.5 pl-2 text-right">{w.manual.videos}</td>
                   </tr>
                 ))}
@@ -298,6 +309,10 @@ export default function GrowthPage() {
           </div>
         </div>
       )}
+
+      {(tab === 'auto' || tab === 'deals') && !closing && <Loader2 className="w-6 h-6 animate-spin text-[#8c8779]" />}
+      {tab === 'auto' && closing && <Autopilot data={closing} onData={(d) => { setClosing(d); load(); }} />}
+      {tab === 'deals' && closing && <Deals data={closing} onData={(d) => { setClosing(d); load(); }} />}
 
       {tab === 'kit' && (
         <div className="space-y-5">

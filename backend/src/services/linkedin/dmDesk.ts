@@ -1,4 +1,5 @@
 import { db } from '../../config/pg';
+import { closeHooks } from '../closing/hooks';
 import { notify } from '../../utils/notify';
 import { sendWhatsAppAlert } from '../../utils/whatsapp';
 import { decryptSecret, encryptSecret } from '../companyFinder/secrets';
@@ -217,7 +218,7 @@ async function syncChat(s: LiSettings & { key: string }, c: LiChat, now: Date): 
 
 /* ---------- writing the reply ---------- */
 
-export function liPrompt(signer: string, whatsapp: string, offer: string, bookingLink: string): string {
+export function liPrompt(signer: string, whatsapp: string, offer: string, bookingLink: string, pilotLine = ''): string {
   return [
     `You are ${signer}, founder of Greatodeal (a software company in Lahore, Pakistan, working with clients in the US, UK, Europe and the Gulf), answering a LinkedIn DM yourself.`,
     'You sent this person the first message. They have now answered. Read the whole chat and their profile, and write your next message.',
@@ -228,12 +229,13 @@ export function liPrompt(signer: string, whatsapp: string, offer: string, bookin
     'Use one real detail from their profile or their words, naturally. Answer their question first. Ask at most one question.',
     'Write in the language they wrote in.',
     'If they want a demo: we build it for their own business, trained on their website. Ask for their website and the email the login should go to, if you do not have both yet.',
+    pilotLine,
     `Give our WhatsApp/phone +${whatsapp} only when they want to talk, ask how to reach us, or agree to a call.${bookingLink ? ` To book a call: ${bookingLink}` : ''}`,
     'Never invent clients, numbers, results or promises. Never say you are a bot, an AI or an assistant, and never claim to be human either: if they ask whether this is automated or a bot, set needs_human to true.',
     'Also set needs_human to true when they are upset, complain, ask for something legal, or the chat needs a decision only the founder can make.',
     '',
     'Answer with ONE JSON object only:',
-    '{"reply": "your message", "intent": "interested|question|price|meeting|demo|not_interested|other", "summary": "one line: where this chat stands",',
+    '{"reply": "your message", "intent": "interested|question|price|meeting|demo|start|not_interested|other" (start = they say yes to going live, the free pilot, or buying), "summary": "one line: where this chat stands",',
     ' "wants_demo": false, "website": "their company website if they gave it or it is on their profile, else empty", "email": "an email they gave in the chat, else empty",',
     ' "phone": "a phone they gave, else empty", "needs_human": false, "why_human": ""}',
   ].join('\n');
@@ -284,7 +286,7 @@ export async function draftReply(chatId: string, theirMessageId: string, theirAt
   const chat = (await db().query('SELECT * FROM li_chats WHERE chat_id = $1', [chatId])).rows[0];
   if (!chat) return null;
   const [s, deal, call] = await Promise.all([liSettings(), getDealSettings(), getCallSettings()]);
-  const system = liPrompt(deal.signer, deal.whatsapp, deal.offer, deal.bookingLink);
+  const system = liPrompt(deal.signer, deal.whatsapp, deal.offer, deal.bookingLink, (await closeHooks.pilotLine().catch(() => '')).replace(/^- /, ''));
   const known = [chat.website && `Their website: ${chat.website}`, chat.email && `Their email: ${chat.email}`, chat.demo_page && `A demo was already made for them: ${chat.demo_page}`].filter(Boolean).join('\n');
   const thread = await chatText(chatId, chat.name);
   const user = (extra: string) => [`THEIR PROFILE:\n${chat.profile || `Name: ${chat.name}`}`, known, `THE CHAT:\n${thread}`, extra].filter(Boolean).join('\n\n');
@@ -319,6 +321,11 @@ export async function draftReply(chatId: string, theirMessageId: string, theirAt
       }
     }
     if (j.needs_human) why = String(j.why_human || 'The AI thinks you should answer this one yourself.').slice(0, 300);
+    // a yes to starting: the free pilot starts by itself and its details go to their email
+    if (!why && j.intent === 'start' && (await closeHooks.onStart({ liChatId: chatId }).catch(() => false))) {
+      demoNote = 'They said yes: the free pilot started and its email went.';
+      j = (await ask('THE FREE PILOT HAS STARTED and its details (website code, dashboard) just went to their email. Reply in one or two short sentences: thank them, say it is live now and the details are in their inbox.')) || j;
+    }
   }
   const text = j ? String(j.reply).trim().slice(0, 3000) : '';
   if (!text) why = 'The AI could not write this reply. Write it yourself, or press Write again.';

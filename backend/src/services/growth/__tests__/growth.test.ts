@@ -16,7 +16,7 @@ const NOW = new Date('2026-12-22T10:00:00Z');
 const week = (funnel: Partial<Week['funnel']>): Week => ({
   start: '2026-12-21',
   current: true,
-  auto: { emails: 0, liSent: 0, replies: 0, demos: 0, calls: 0 },
+  auto: { emails: 0, liSent: 0, replies: 0, demos: 0, calls: 0, meetings: 0, pilots: 0, clients: 0, liRequests: 0 },
   manual: { liRequests: 0, videos: 0, meetings: 0, pilots: 0, clients: 0, note: '' },
   funnel: { messages: 0, replies: 0, demos: 0, meetings: 0, pilots: 0, clients: 0, ...funnel },
 });
@@ -100,9 +100,9 @@ test('growth plan numbers', async (t) => {
     assert.equal(cur.current, true);
     assert.equal(prev.start, '2026-12-14');
     assert.equal(o.weeks[7].start, '2026-11-02');
-    assert.deepEqual(cur.auto, { emails: 2, liSent: 1, replies: 2, demos: 1, calls: 1 }); // 1 email reply + 1 LinkedIn chat
+    assert.deepEqual(cur.auto, { emails: 2, liSent: 1, replies: 2, demos: 1, calls: 1, meetings: 0, pilots: 0, clients: 0, liRequests: 0 }); // 1 email reply + 1 LinkedIn chat
     assert.equal(cur.funnel.messages, 3);
-    assert.deepEqual(prev.auto, { emails: 1, liSent: 0, replies: 0, demos: 0, calls: 1 });
+    assert.deepEqual(prev.auto, { emails: 1, liSent: 0, replies: 0, demos: 0, calls: 1, meetings: 0, pilots: 0, clients: 0, liRequests: 0 });
     assert.deepEqual(o.pipeline, { talking: 0, meeting: 1, won: 2, demosWaiting: 0 });
     assert.deepEqual(o.targets, DEFAULT_TARGETS);
   });
@@ -114,6 +114,13 @@ test('growth plan numbers', async (t) => {
     assert.deepEqual(cur.manual, { liRequests: 40, videos: 2, meetings: 1, pilots: 1, clients: 1, note: 'good start' });
     assert.equal(cur.funnel.meetings, 2); // 1 call + 1 meeting
     assert.equal(cur.funnel.pilots, 1);
+    // pilots, wins, meetings and LinkedIn requests the system saw are counted by themselves, the typed ones on top
+    await db.query(`INSERT INTO deals (demo_id, name, stage, pilot_at, won_at) VALUES (901, 'Auto Co', 'won', '2026-12-21T06:00:00Z', '2026-12-22T06:00:00Z')`);
+    await db.query(`INSERT INTO li_invites (person_id, name, state, invited_at) VALUES ('p1', 'A', 'sent', '2026-12-21T06:00:00Z'), ('p2', 'B', 'found', NULL)`);
+    await db.query(`INSERT INTO li_replies (chat_id, their_message_id, intent, created_at) VALUES ('ch1', 'm3', 'meeting', '2026-12-21T07:00:00Z')`);
+    const [again] = (await growthOverview(NOW)).weeks;
+    assert.deepEqual([again.auto.pilots, again.auto.clients, again.auto.liRequests, again.auto.meetings], [1, 1, 1, 1]);
+    assert.deepEqual([again.funnel.pilots, again.funnel.clients, again.funnel.meetings], [2, 2, 3]);
     await assert.rejects(saveWeek('2026-12-22', { videos: 1 }, NOW), /Monday/);
     await assert.rejects(saveWeek('2026-12-28', { videos: 1 }, NOW), /not started/);
     await assert.rejects(saveWeek('2026-12-21', { videos: -1 }, NOW), /0 or more/);

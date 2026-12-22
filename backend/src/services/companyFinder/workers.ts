@@ -7,6 +7,8 @@ import { sendQueueTick } from './pgOutreach';
 import { siteReadTick } from './siteWorker';
 import { hiringTick } from '../hiring/hiring';
 import { liTick } from '../linkedin/dmDesk';
+import { acceptTick, inviteTick } from '../linkedin/outreach';
+import { closeTick } from '../closing/closeDesk';
 
 /**
  * Background work for "Find companies". Each tick catches its own errors: an
@@ -49,6 +51,8 @@ export function startCompanyFinderWorkers(): void {
   setInterval(safely(() => dealTick(), 'deal desk'), DEALS_EVERY_MS);
   setInterval(safely(() => hiringTick(), 'hiring'), DEALS_EVERY_MS); // reads the mailbox every ~5 min, ranks CVs as they come
   setInterval(safely(() => liTick(), 'linkedin dms'), DEALS_EVERY_MS); // reads LinkedIn every 5 min, sends replies when their time comes
+  setInterval(safely(async () => { await inviteTick(); await acceptTick(); }, 'linkedin outreach'), DEALS_EVERY_MS); // one request when its time comes; new connections every 30 min
+  setInterval(safely(() => closeTick(), 'closing'), DEALS_EVERY_MS); // deals, pilot emails, unpaid pilots
   ensureFinderSchema(db())
     .then(() => console.log('Find companies: PostgreSQL tables are ready.'))
     .catch((err) => console.error('Find companies: PostgreSQL is not reachable:', err instanceof Error ? err.message : 'unknown'));

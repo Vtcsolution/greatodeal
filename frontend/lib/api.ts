@@ -164,6 +164,18 @@ export const growthApi = {
   restart: () => api.post('/growth/restart'),
 };
 
+export const closingApi = {
+  overview: () => api.get('/closing'),
+  saveSettings: (data: { isOn?: boolean; pilotPlan?: string; pilotDays?: number }) => api.put('/closing/settings', data),
+  newToken: () => api.post('/closing/token'),
+  savePayLinks: (links: Record<string, string>) => api.put('/closing/paylinks', links),
+  startPilot: (id: number, plan?: string) => api.post(`/closing/deals/${id}/pilot`, { plan }),
+  markPaid: (id: number, data: { amount: number; currency: string; plan?: string }) => api.post(`/closing/deals/${id}/paid`, data),
+  setStage: (id: number, stage: 'lost' | 'demo') => api.put(`/closing/deals/${id}/stage`, { stage }),
+  saveOutreach: (data: Record<string, unknown>) => api.put('/closing/outreach', data),
+  setAll: (on: boolean) => api.put('/closing/auto', { on }),
+};
+
 export const hiringApi = {
   overview: () => api.get('/hiring'),
   saveSettings: (data: { addresses?: string; mailboxUser?: string; mailboxPass?: string; forgetLogin?: boolean }) => api.put('/hiring/settings', data),

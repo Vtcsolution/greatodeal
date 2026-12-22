@@ -274,13 +274,14 @@ export const PLAN: Array<{ week: string; steps: Array<{ id: string; text: string
       { id: 'w1-email', text: 'Paste email Version A into Email settings', where: '/admin/dashboard/find-companies' },
       { id: 'w1-linkedin', text: 'Connect LinkedIn DMs', where: '/admin/dashboard/linkedin-dms' },
       { id: 'w1-calls', text: 'Top up the call credit and press "Set up the agent"', where: '/admin/dashboard/call-agent' },
+      { id: 'w1-auto', text: 'Growth plan → Autopilot: add LinkedIn searches, paste the payment address into your payment service, press "Switch everything on"', where: '/admin/dashboard/growth' },
       { id: 'w1-videos', text: 'Record 3 videos (scripts 1, 2 and 4)' },
     ],
   },
   {
     week: 'Week 2: volume',
     steps: [
-      { id: 'w2-requests', text: '20 LinkedIn requests every day (type the total below each week)' },
+      { id: 'w2-requests', text: 'Check the LinkedIn requests go out by themselves (Autopilot tab)' },
       { id: 'w2-demos', text: 'Send 15 demos', where: '/admin/dashboard/demos' },
       { id: 'w2-post', text: 'Post 3 videos' },
       { id: 'w2-pages', text: 'Share the 3 niche pages on LinkedIn (AI receptionist for real estate, clinics, WhatsApp)' },
@@ -289,7 +290,7 @@ export const PLAN: Array<{ week: string; steps: Array<{ id: string; text: string
   {
     week: 'Week 3: pilots and partners',
     steps: [
-      { id: 'w3-pilots', text: 'Start 2 to 3 free pilots, with the founding-client offer' },
+      { id: 'w3-pilots', text: 'Watch the free pilots start by themselves on the Deals tab' },
       { id: 'w3-agencies', text: 'Send the partner pitch to 5 agencies' },
       { id: 'w3-groups', text: 'Offer the free talk to 2 business groups' },
       { id: 'w3-email-b', text: 'If replies are low, switch to email Version B' },
@@ -298,8 +299,8 @@ export const PLAN: Array<{ week: string; steps: Array<{ id: string; text: string
   {
     week: 'Week 4: close',
     steps: [
-      { id: 'w4-day5', text: 'Day-5 closing call with every pilot' },
-      { id: 'w4-paid', text: 'Turn pilots into paid clients' },
+      { id: 'w4-day5', text: 'Optional: a personal call to pilots on day 5 (their numbers email goes by itself)' },
+      { id: 'w4-paid', text: 'Paid clients show as Won by themselves; mark bank transfers with "Mark paid"' },
       { id: 'w4-case', text: 'Write the first case study (with the client\'s OK)' },
       { id: 'w4-review', text: 'Look at this page\'s tip and fix the weakest step' },
     ],

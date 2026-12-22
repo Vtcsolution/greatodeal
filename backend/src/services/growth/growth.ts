@@ -3,9 +3,10 @@ import { db } from '../../config/pg';
 /**
  * Growth plan: the week-by-week numbers of the sales funnel, from first message to paid client.
  *
- * Counted from the data by itself: emails sent (first + follow-up), LinkedIn messages we sent, replies (email and
- * LinkedIn), demos sent, calls where somebody talked. Typed by the admin each week: LinkedIn connection requests,
- * videos posted, meetings, pilots started, paid clients (nothing in the system can see those).
+ * Counted from the data by itself: emails sent (first + follow-up), LinkedIn messages and connection requests we sent,
+ * replies (email and LinkedIn), demos sent, calls where somebody talked, meetings asked for, pilots started and deals
+ * won. Typed by the admin each week, on top: videos posted, and anything done outside the system (a meeting at an
+ * event, a client from a friend).
  *
  * Weeks run Monday to Sunday in Pakistan time (UTC+5, no summer time).
  */
@@ -38,7 +39,7 @@ const COLUMN: Record<ManualKey, string> = { liRequests: 'li_requests', videos: '
 export interface Week {
   start: string; // YYYY-MM-DD, a Monday
   current: boolean;
-  auto: { emails: number; liSent: number; replies: number; demos: number; calls: number };
+  auto: { emails: number; liSent: number; replies: number; demos: number; calls: number; meetings: number; pilots: number; clients: number; liRequests: number };
   manual: Record<ManualKey, number> & { note: string };
   funnel: Record<Step, number>;
 }
@@ -122,6 +123,15 @@ export async function weeks(now = new Date()): Promise<Week[]> {
              WHERE mode IN ('auto', 'hand') AND status = 'done' AND seconds >= 30
                AND COALESCE(started_at, created_at) >= $1 AND COALESCE(started_at, created_at) < $2 GROUP BY 1`, from, to),
   ]);
+  const [meetMail, meetLi, pilots, clients, liRequests] = await Promise.all([
+    perWeek(`SELECT ${bucket('created_at')} AS b, count(*)::int AS n FROM deal_answers
+             WHERE intent = 'meeting' AND created_at >= $1 AND created_at < $2 GROUP BY 1`, from, to),
+    perWeek(`SELECT ${bucket('created_at')} AS b, count(*)::int AS n FROM li_replies
+             WHERE intent = 'meeting' AND created_at >= $1 AND created_at < $2 GROUP BY 1`, from, to),
+    perWeek(`SELECT ${bucket('pilot_at')} AS b, count(*)::int AS n FROM deals WHERE pilot_at >= $1 AND pilot_at < $2 GROUP BY 1`, from, to),
+    perWeek(`SELECT ${bucket('won_at')} AS b, count(*)::int AS n FROM deals WHERE won_at >= $1 AND won_at < $2 GROUP BY 1`, from, to),
+    perWeek(`SELECT ${bucket('invited_at')} AS b, count(*)::int AS n FROM li_invites WHERE invited_at >= $1 AND invited_at < $2 GROUP BY 1`, from, to),
+  ]);
 
   const typed = new Map<string, Record<string, unknown>>();
   const rows = (await db().query(
@@ -143,7 +153,10 @@ export async function weeks(now = new Date()): Promise<Week[]> {
       clients: Number(t.clients) || 0,
       note: typeof t.note === 'string' ? t.note : '',
     };
-    const auto = { emails: emails[b], liSent: liSent[b], replies: mailReplies[b] + liReplies[b], demos: demos[b], calls: calls[b] };
+    const auto = {
+      emails: emails[b], liSent: liSent[b], replies: mailReplies[b] + liReplies[b], demos: demos[b], calls: calls[b],
+      meetings: meetMail[b] + meetLi[b], pilots: pilots[b], clients: clients[b], liRequests: liRequests[b],
+    };
     out.push({
       start,
       current: b === WEEKS_SHOWN - 1,
@@ -153,9 +166,9 @@ export async function weeks(now = new Date()): Promise<Week[]> {
         messages: auto.emails + auto.liSent,
         replies: auto.replies,
         demos: auto.demos,
-        meetings: auto.calls + manual.meetings,
-        pilots: manual.pilots,
-        clients: manual.clients,
+        meetings: auto.calls + auto.meetings + manual.meetings,
+        pilots: auto.pilots + manual.pilots,
+        clients: auto.clients + manual.clients,
       },
     });
   }

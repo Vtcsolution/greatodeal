@@ -1,4 +1,5 @@
 import crypto from 'crypto';
+import { closeHooks } from '../closing/hooks';
 import { db, iso } from '../../config/pg';
 import { sendPlainEmail } from '../../utils/emailService';
 import { notify } from '../../utils/notify';
@@ -1425,8 +1426,10 @@ export async function demoActivityTick(): Promise<number> {
       const call = (await db().query(
         `SELECT k.id, k.company_id, c.name FROM company_calls k LEFT JOIN companies c ON c.id = k.company_id WHERE k.demo_id = $1 ORDER BY k.id DESC LIMIT 1`, [Number(e.demo) || 0]
       )).rows[0];
-      if (!call) continue; // a demo this website did not make
       const text = String(e.text || '').slice(0, 400);
+      // a plan asked for inside the demo is a yes: the closing desk starts the free pilot (LinkedIn demos too)
+      if (e.kind === 'plan' && /asked for the/i.test(text)) await closeHooks.onPlanAsked(Number(e.demo) || 0, text).catch(() => undefined);
+      if (!call) continue; // not a demo of a phoned or emailed company
       const added = await db().query(
         `INSERT INTO demo_activity (call_id, event_id, kind, text, at) VALUES ($1, $2, $3, $4, COALESCE($5::timestamptz, now())) ON CONFLICT (event_id) DO NOTHING`,
         [call.id, Number(e.id), String(e.kind || '').slice(0, 20), text, e.at || null]

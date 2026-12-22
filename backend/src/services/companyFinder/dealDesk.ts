@@ -1,5 +1,6 @@
 import OpenAI from 'openai';
 import { db } from '../../config/pg';
+import { closeHooks } from '../closing/hooks';
 import { notify } from '../../utils/notify';
 import { sendWhatsAppAlert } from '../../utils/whatsapp';
 import { companyThread, sendReply, withoutQuote } from './mailThread';
@@ -16,10 +17,10 @@ import { e164 } from './callAgent';
  * respected at once.
  */
 
-export type Intent = 'interested' | 'question' | 'price' | 'meeting' | 'not_interested' | 'unsubscribe' | 'auto_reply' | 'other';
-const INTENTS: Intent[] = ['interested', 'question', 'price', 'meeting', 'not_interested', 'unsubscribe', 'auto_reply', 'other'];
+export type Intent = 'interested' | 'question' | 'price' | 'meeting' | 'start' | 'not_interested' | 'unsubscribe' | 'auto_reply' | 'other';
+const INTENTS: Intent[] = ['interested', 'question', 'price', 'meeting', 'start', 'not_interested', 'unsubscribe', 'auto_reply', 'other'];
 // answers that go out by themselves when the switch is on: every real email from a person gets its answer
-const AUTO_INTENTS = new Set<Intent>(['interested', 'question', 'price', 'meeting', 'other']);
+const AUTO_INTENTS = new Set<Intent>(['interested', 'question', 'price', 'meeting', 'start', 'other']);
 const MAX_DRAFT_TRIES = 3;
 
 export interface DealSettings { autoSend: boolean; delayMin: number; bookingLink: string; whatsapp: string; offer: string; signer: string; nudges: number; nudgeDays: number }
@@ -147,6 +148,8 @@ export interface DraftInput {
   callNotes: string;
   conversation: Array<{ side: 'us' | 'them'; at: string | null; subject: string; text: string }>;
   replySubject: string;
+  /** The free pilot the AI may offer (empty: none). */
+  pilotLine?: string;
 }
 
 const short = (s: string, n: number) => (s.length > n ? `${s.slice(0, n)}...` : s);
@@ -173,6 +176,7 @@ export function dealPrompt(input: DraftInput): { system: string; user: string } 
     `- End with ONE clear next step and an easy way to take it: ${step}.`,
     input.demoUrl ? `- They have their own demo: ${input.demoUrl} . Invite them to try it if it fits.` : '- They have no demo link yet. Do not invent one.',
     s.offer ? `- About price or offers, use only these facts: "${s.offer}".` : '- Never name a price. If they ask, say it depends on what they need and offer the short call to give an exact quote.',
+    input.pilotLine || '',
     '- Never invent facts, features, clients, discounts or deadlines. Never promise anything not written here.',
     `- If they suggest a time for a call or a meeting, accept it warmly, say ${s.signer} will call them then, ask for the best number if we do not have it, and give our WhatsApp in case the time changes.`,
     '- Write in the language of their last email.',
@@ -180,8 +184,8 @@ export function dealPrompt(input: DraftInput): { system: string; user: string } 
     input.kind === 'nudge'
       ? `This is nudge number ${input.nudgeNumber}: they went quiet after our last email. Write a short friendly nudge (30 to 80 words) that adds one new reason or one simple question and makes replying easy. If they have a demo, ask whether they had a chance to try it. Never guilt them. Use intent "other".`
       : 'Read their last email and decide the intent.',
-    'Return only JSON: {"intent": "interested" | "question" | "price" | "meeting" | "not_interested" | "unsubscribe" | "auto_reply" | "other", "summary": "what they said, at most 15 words", "subject": "the email subject", "body": "the email", "whatsapp": "one or two sentences to send them on WhatsApp for the same next step"}.',
-    'Intent: interested = they want to know more or want to start; question = they ask something; price = they ask what it costs; meeting = they propose or ask for a call or meeting time; not_interested = they say no or not now; unsubscribe = they ask us to stop emailing; auto_reply = an automatic message (out of office, ticket received); other = anything else.',
+    'Return only JSON: {"intent": "interested" | "question" | "price" | "meeting" | "start" | "not_interested" | "unsubscribe" | "auto_reply" | "other", "summary": "what they said, at most 15 words", "subject": "the email subject", "body": "the email", "whatsapp": "one or two sentences to send them on WhatsApp for the same next step"}.',
+    'Intent: interested = they want to know more or want to start; question = they ask something; price = they ask what it costs; meeting = they propose or ask for a call or meeting time; start = they say yes to going live, to the free pilot, or to starting or buying; not_interested = they say no or not now; unsubscribe = they ask us to stop emailing; auto_reply = an automatic message (out of office, ticket received); other = anything else.',
   ].filter(Boolean).join('\n');
   const user = JSON.stringify({
     company: input.company,
@@ -299,7 +303,7 @@ async function draftOne(row: any, now: Date): Promise<boolean> {
   let note = '';
   try {
     const p = dealPrompt({
-      kind: row.kind, nudgeNumber, settings, demoUrl, callNotes, conversation, replySubject,
+      kind: row.kind, nudgeNumber, settings, demoUrl, callNotes, conversation, replySubject, pilotLine: await closeHooks.pilotLine().catch(() => ''),
       company: { name: c.name, businessType: c.business_type || '', town: c.town || '', country: c.country || '', website: c.website || '' },
     });
     draft = parseDraft(await dealOutside.write(p.system, p.user), replySubject);
@@ -315,6 +319,13 @@ async function draftOne(row: any, now: Date): Promise<boolean> {
     draft = plainAnswer(settings, c.name, demoUrl, replySubject); // a safe answer that waits for the admin
   }
   if (row.kind === 'nudge') draft.intent = 'other';
+
+  // a yes to starting: the closing desk starts the free pilot and its email answers them (one email, not two)
+  if (draft.intent === 'start' && row.kind === 'answer' && (await closeHooks.onStart({ companyId: c.id }).catch(() => false))) {
+    await db().query(`UPDATE deal_answers SET state = 'skipped', intent = 'start', summary = $2, error = 'They said yes: the free pilot started, and its email answered them.' WHERE id = $1`, [row.id, draft.summary || 'Said yes']);
+    await db().query(`UPDATE companies SET result = CASE WHEN result IN ('waiting', 'replied') THEN 'meeting' ELSE result END, updated_at = now() WHERE id = $1`, [c.id]);
+    return true;
+  }
 
   if (draft.intent === 'not_interested' || draft.intent === 'unsubscribe') {
     const stop = draft.intent === 'unsubscribe';
@@ -431,9 +442,14 @@ export async function nudgeTick(now: Date = new Date()): Promise<number> {
          (SELECT max(d.sent_at) FROM deal_answers d WHERE d.company_id = c.id)
        ) AS last_us,
        (SELECT max(d.their_at) FROM deal_answers d WHERE d.company_id = c.id AND d.kind = 'answer') AS last_them) t
-     WHERE c.result = 'replied' AND NOT c.unsubscribed AND c.deal_nudges < $1
-       AND (EXISTS (SELECT 1 FROM company_calls k WHERE k.company_id = c.id AND k.outcome IN ('interested', 'callback'))
-            OR EXISTS (SELECT 1 FROM deal_answers d WHERE d.company_id = c.id AND d.kind = 'answer' AND d.state = 'sent'))
+     WHERE NOT c.unsubscribed AND c.deal_nudges < $1
+       AND ((c.result = 'replied'
+             AND (EXISTS (SELECT 1 FROM company_calls k WHERE k.company_id = c.id AND k.outcome IN ('interested', 'callback'))
+                  OR EXISTS (SELECT 1 FROM deal_answers d WHERE d.company_id = c.id AND d.kind = 'answer' AND d.state = 'sent')))
+            -- a demo went to them and nobody answered: it gets the same follow-ups ("did you get a chance to try it?")
+            OR (c.result IN ('waiting', 'replied') AND EXISTS (SELECT 1 FROM company_calls k WHERE k.company_id = c.id AND k.demo_sent_at IS NOT NULL)))
+       -- a pilot or a won deal has its own emails
+       AND NOT EXISTS (SELECT 1 FROM deals x WHERE x.company_id = c.id AND x.stage IN ('pilot', 'won'))
        AND NOT EXISTS (SELECT 1 FROM deal_answers d WHERE d.company_id = c.id AND d.state IN ('drafting', 'ready', 'failed'))
        AND t.last_us < $2 AND (t.last_them IS NULL OR t.last_them < t.last_us)
      ORDER BY t.last_us LIMIT 5`,

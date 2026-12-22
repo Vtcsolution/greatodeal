@@ -36,9 +36,20 @@ async function call(access: Access, method: string, path: string, body?: unknown
   let data: any = {};
   try { data = text ? JSON.parse(text) : {}; } catch { data = {}; }
   if (res.status === 401 || res.status === 403) throw new Error('The LinkedIn connection refused the key. Check the key on this page.');
-  if (res.status >= 400) throw new Error(`The LinkedIn connection said: ${String(data?.detail || data?.title || data?.message || res.status).slice(0, 180)}`);
+  if (res.status >= 400) {
+    const err = new Error(`The LinkedIn connection said: ${String(data?.detail || data?.title || data?.message || res.status).slice(0, 180)}`) as LiError;
+    err.status = res.status;
+    err.type = String(data?.type || '');
+    throw err;
+  }
   return data;
 }
+
+/** An answer of the service that is not OK: its HTTP status and its error type (e.g. errors/cannot_resend_yet). */
+export interface LiError extends Error { status?: number; type?: string }
+
+export interface LiPerson { id: string; name: string; headline: string; location: string; profile_url: string; network_distance: string }
+export interface LiRelation { member_id: string; first_name: string; last_name: string; headline: string; public_profile_url: string; created_at: number | string | null }
 
 export const unipile = {
   accounts: async (a: Access): Promise<LiAccount[]> => {
@@ -71,6 +82,46 @@ export const unipile = {
     form.set('account_id', accountId);
     const d = await call(a, 'POST', `/chats/${encodeURIComponent(chatId)}/messages`, undefined, form);
     return String(d.message_id || '');
+  },
+  /** LinkedIn's own ids of a place ("Dubai" -> ["106204383"]), for the people search. */
+  placeIds: async (a: Access, accountId: string, place: string): Promise<string[]> => {
+    const q = new URLSearchParams({ account_id: accountId, type: 'LOCATION', keywords: place, limit: '3' });
+    const d = await call(a, 'GET', `/linkedin/search/parameters?${q}`);
+    return (d.items || []).map((x: any) => String(x.id || '')).filter((x: string) => /^\d+$/.test(x)).slice(0, 1);
+  },
+  /** One page (10) of a classic LinkedIn people search, 2nd and 3rd degree only. */
+  searchPeople: async (a: Access, accountId: string, keywords: string, placeIds: string[], cursor = ''): Promise<{ items: LiPerson[]; cursor: string }> => {
+    const q = new URLSearchParams({ account_id: accountId, limit: '10' });
+    if (cursor) q.set('cursor', cursor);
+    const body: Record<string, unknown> = { api: 'classic', category: 'people', keywords, network_distance: [2, 3] };
+    if (placeIds.length) body.location = placeIds;
+    const d = await call(a, 'POST', `/linkedin/search?${q}`, body);
+    const items = (d.items || []).filter((x: any) => x && x.id).map((x: any) => ({
+      id: String(x.id), name: String(x.name || ''), headline: String(x.headline || ''), location: String(x.location || ''),
+      profile_url: String(x.profile_url || x.public_profile_url || ''), network_distance: String(x.network_distance || ''),
+    }));
+    return { items, cursor: String(d.cursor || '') };
+  },
+  /** A connection request; the note is optional (a free LinkedIn account may add a note only a few times a month). */
+  invite: async (a: Access, accountId: string, personId: string, note: string): Promise<string> => {
+    const body: Record<string, unknown> = { provider_id: personId, account_id: accountId };
+    if (note.trim()) body.message = note.trim().slice(0, 300);
+    const d = await call(a, 'POST', '/users/invite', body);
+    return String(d.invitation_id || '');
+  },
+  /** The newest connections of the account. */
+  relations: async (a: Access, accountId: string, limit = 100): Promise<LiRelation[]> => {
+    const d = await call(a, 'GET', `/users/relations?${new URLSearchParams({ account_id: accountId, limit: String(limit) })}`);
+    return d.items || [];
+  },
+  /** The first message to a new connection: a new chat. */
+  startChat: async (a: Access, accountId: string, personId: string, text: string): Promise<{ chatId: string; messageId: string }> => {
+    const form = new FormData();
+    form.set('account_id', accountId);
+    form.append('attendees_ids', personId);
+    form.set('text', text);
+    const d = await call(a, 'POST', '/chats', undefined, form);
+    return { chatId: String(d.chat_id || ''), messageId: String(d.message_id || '') };
   },
   connectLink: async (a: Access, name: string): Promise<string> => {
     const d = await call(a, 'POST', '/hosted/accounts/link', {

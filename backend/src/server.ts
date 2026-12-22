@@ -34,6 +34,7 @@ import callAgentRoutes, { callHookRouter } from './routes/callAgentRoutes';
 import hiringRoutes from './routes/hiringRoutes';
 import linkedinDmRoutes from './routes/linkedinDmRoutes';
 import growthRoutes from './routes/growthRoutes';
+import closingRoutes from './routes/closingRoutes';
 import { startCompanyFinderWorkers } from './services/companyFinder/workers';
 import { initSocket } from './utils/socket';
 import { startFollowUpCron } from './services/followUpEngine';
@@ -83,6 +84,7 @@ app.use('/api/calls', callAgentRoutes);
 app.use('/api/hiring', hiringRoutes);
 app.use('/api/linkedin-dms', linkedinDmRoutes);
 app.use('/api/growth', growthRoutes);
+app.use('/api/closing', closingRoutes);
 
 app.get('/api/health', (_req, res) => res.json({ status: 'OK', message: 'Greatodeal API running' }));
 

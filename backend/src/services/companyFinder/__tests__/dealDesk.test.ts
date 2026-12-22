@@ -1,4 +1,5 @@
 import test from 'node:test';
+import { closeHooks } from '../../closing/hooks';
 import assert from 'node:assert/strict';
 import mongoose from 'mongoose';
 import { PGlite } from '@electric-sql/pglite';
@@ -278,5 +279,43 @@ test('deal desk', async (t) => {
     assert.equal((await one('SELECT result FROM companies WHERE id = $1', [autoOnly])).result, 'waiting');
     // run again: nothing new
     assert.deepEqual(await catchUpReplies(TUESDAY, true), { answered: 0, reset: 0 });
+  });
+  await t.test('a demo nobody answered gets the follow-up too, unless its pilot is running', async () => {
+    const quiet = await addCompany('Quiet Clinic', 'info@quiet.example');
+    await db.query(`INSERT INTO company_calls (company_id, status, demo_id, demo_sent_at) VALUES ($1, 'done', 77, '2026-02-20T10:00:00Z')`, [quiet]);
+    const running = await addCompany('Busy Clinic', 'info@busy.example');
+    await db.query(`INSERT INTO company_calls (company_id, status, demo_id, demo_sent_at) VALUES ($1, 'done', 78, '2026-02-20T10:00:00Z')`, [running]);
+    await db.query(`INSERT INTO deals (demo_id, company_id, stage) VALUES (78, $1, 'pilot')`, [running]);
+    aiReply = { intent: 'other', summary: '', subject: 'Re: your demo', body: 'Hi,\n\nDid you get a chance to try it?\n\nZia Shafique\nGreatodeal', whatsapp: '' };
+    await nudgeTick(TUESDAY);
+    assert.equal((await one(`SELECT count(*)::int AS n FROM deal_answers WHERE company_id = $1 AND kind = 'nudge'`, [quiet])).n, 1);
+    assert.equal((await one(`SELECT count(*)::int AS n FROM deal_answers WHERE company_id = $1`, [running])).n, 0);
+  });
+
+  await t.test('a yes to starting hands over to the free pilot: its email answers them, not a second one', async () => {
+    const realStart = closeHooks.onStart;
+    const realLine = closeHooks.pilotLine;
+    const asked: unknown[] = [];
+    closeHooks.pilotLine = async () => '- Offer the free 7-day pilot.';
+    closeHooks.onStart = async (who) => { asked.push(who); return true; };
+    const yes = await addCompany('Yes Dental', 'info@yes.example');
+    aiReply = { intent: 'start', summary: 'Wants to go live', subject: 'Re: demo', body: 'Hi,\n\nGreat, details follow.\n\nZia Shafique\nGreatodeal', whatsapp: '' };
+    aiCalls = [];
+    await replyIn({ from: 'owner@yes.example', subject: 'Re: demo', text: 'Yes, let us start the trial', at: TUESDAY, messageId: 'y1@yes.example' });
+    await draftDue(TUESDAY);
+    assert.match(aiCalls[0].system, /free 7-day pilot/);
+    assert.match(aiCalls[0].system, /start = they say yes/);
+    assert.deepEqual(asked, [{ companyId: yes }]);
+    const a = await one('SELECT * FROM deal_answers WHERE company_id = $1', [yes]);
+    assert.deepEqual([a.state, a.intent], ['skipped', 'start']);
+    assert.equal((await one('SELECT result FROM companies WHERE id = $1', [yes])).result, 'meeting');
+    // when there is no demo to start from, the answer goes as usual
+    closeHooks.onStart = async () => false;
+    const early = await addCompany('Early Dental', 'info@early.example');
+    await replyIn({ from: 'owner@early.example', subject: 'Re: hello', text: 'Yes, sign us up', at: TUESDAY, messageId: 'e1@early.example' });
+    await draftDue(TUESDAY);
+    assert.equal((await one('SELECT state FROM deal_answers WHERE company_id = $1', [early])).state, 'ready');
+    closeHooks.onStart = realStart;
+    closeHooks.pilotLine = realLine;
   });
 });
