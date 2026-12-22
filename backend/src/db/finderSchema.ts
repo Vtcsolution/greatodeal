@@ -515,6 +515,16 @@ const MIGRATIONS: Array<{ id: string; statements: string[] }> = [
       `CREATE UNIQUE INDEX li_replies_message_ux ON li_replies (chat_id, their_message_id)`,
     ],
   },
+  {
+    // Demos made by hand on the Demos page: the admin types the company, its email and one prompt; calls, chat and
+    // WhatsApp of the demo all learn that prompt and the company's website. mode 'demo' keeps them out of Calls.
+    id: '014_hand_demos',
+    statements: [
+      `ALTER TABLE company_calls DROP CONSTRAINT company_calls_mode_check`,
+      `ALTER TABLE company_calls ADD CONSTRAINT company_calls_mode_check CHECK (mode IN ('auto', 'hand', 'test', 'inbound', 'demo'))`,
+      `ALTER TABLE company_calls ADD COLUMN demo_brief TEXT NOT NULL DEFAULT ''`,
+    ],
+  },
 ];
 
 let ready: Promise<void> | null = null;

@@ -2,7 +2,7 @@ import { Request, Response } from 'express';
 import { db, iso, pgConfigured } from '../config/pg';
 import { ensureFinderSchema } from '../db/finderSchema';
 import {
-  askAboutStuck, demoActivityOf, blocked, callable, callByHand, CallError, cleanNumber, approveDemo, countryList, crmAccess, crmReady, demoTraining, engineKeys, engineStatus, engineVoiceSetup, openDemo, trainDemo, demoPreview, holdDemo, makeDemo, outside, saveCrm, daysOf, e164, getCallSettings, hook, HOOK_URL, hoursOf, hoursText, isSetUp,
+  askAboutStuck, createHandDemo, demoActivityOf, blocked, callable, callByHand, CallError, cleanNumber, approveDemo, countryList, crmAccess, crmReady, demoTraining, engineKeys, engineStatus, engineVoiceSetup, openDemo, trainDemo, demoPreview, holdDemo, makeDemo, outside, saveCrm, daysOf, e164, getCallSettings, hook, HOOK_URL, hoursOf, hoursText, isSetUp,
   isWarm, leadTemp, missingWords, nextTime, OUTCOMES, parseHours, queueReady, retime, saveCallSettings, saveVoiceKey, sendInfoAgain, setup, signatureOk, takeBack, testCall, voiceKey,
 } from '../services/companyFinder/callAgent';
 import { timeZoneFor } from '../services/companyFinder/country';
@@ -443,6 +443,7 @@ export const listCalls = async (req: Request, res: Response): Promise<void> => {
     if (show === 'done' && req.query.demo === 'ready') where += ` AND k.demo_state = 'ready'`; // demos waiting for the admin's OK
     if (show === 'done' && ['approved', 'sent', 'held'].includes(String(req.query.demo))) where += ` AND k.demo_state = '${String(req.query.demo)}'`;
     if (show === 'done' && req.query.demo === 'any') where += ` AND (k.demo_state <> '' OR k.demo_note <> '')`; // every call that has a demo
+    if (show === 'done' && !req.query.demo) where += ` AND k.mode <> 'demo'`; // demos made by hand show on Demos, not among the calls
     const total = (await db().query(`SELECT count(*)::int AS n FROM company_calls k WHERE ${where}`, params)).rows[0].n as number;
     const order = show === 'line' ? 'k.call_after, k.id' : `${TEMPS[temp] ? 'k.lead_score DESC, ' : ''}COALESCE(k.started_at, k.created_at) DESC, k.id DESC`;
     const { rows } = await db().query(
@@ -511,5 +512,21 @@ export const callHook = async (req: Request, res: Response): Promise<void> => {
   } catch (error) {
     logError('callHook', error);
     fail(res, 500, 'Could not keep the call.');
+  }
+};
+
+/** Demos page: a demo made by hand from the company, its email and one prompt for calls, chat and WhatsApp. */
+export const newHandDemo = async (req: Request, res: Response): Promise<void> => {
+  try {
+    const b = req.body || {};
+    const str = (v: unknown) => (typeof v === 'string' ? v : '');
+    const made = await createHandDemo({
+      company: str(b.company), email: str(b.email), website: str(b.website), contactName: str(b.contactName), country: str(b.country), city: str(b.city), kind: str(b.kind), prompt: str(b.prompt),
+    });
+    res.json({ success: true, data: made });
+  } catch (err) {
+    if (err instanceof CallError) return fail(res, 400, err.message);
+    console.error('hand demo error:', err instanceof Error ? err.message : 'unknown');
+    fail(res, 500, 'Could not start the demo.');
   }
 };

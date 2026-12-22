@@ -458,4 +458,39 @@ test('AI call agent', async (t) => {
     assert.equal(did.total, 2);
     assert.equal(did.items[0].text, 'Wrote to the AI in the chat: "Does AXA cover laser?"'); // newest first
   });
+
+  await t.test('a demo made by hand: company, email and one prompt; the website comes from the email; it waits for the OK', async () => {
+    const { createHandDemo, demoPreview, demoTick, forgetEngine } = require('../callAgent');
+    const made: any[] = [];
+    (outside as any).crm = async (method: string, path: string, body?: any) => {
+      if (path === '/ping') return { ok: true, chat: true };
+      if (path === '/demo') {
+        made.push(body);
+        return { ok: true, id: 77, link: 'https://crm.example/go/hand', login: 'https://crm.example/login', page: 'https://crm.example/c/northwind', email: body.email, password: 'hand-pass-1', days: 30, site: { pages: 6 } };
+      }
+      return { ok: true, events: [] };
+    };
+    forgetEngine();
+    await assert.rejects(createHandDemo({ company: '', email: 'x@y.example' }), /company name/);
+    await assert.rejects(createHandDemo({ company: 'Northwind', email: 'not-an-email' }), /email/);
+    const r = await createHandDemo({ company: 'Northwind Clinics', email: 'Owner@Northwind.example', contactName: 'Lena Park', country: 'United States', city: 'Austin',
+      prompt: 'We are a physiotherapy clinic. Offer a free first assessment. Book Monday to Friday 8 to 6.' });
+    assert.ok(r.note.includes('https://northwind.example'));
+    await new Promise((done) => setTimeout(done, 50)); // made in the background
+    await demoTick(TUESDAY);
+    assert.equal(made.length, 1, 'made once, not twice');
+    assert.equal(made[0].website, 'https://northwind.example');
+    assert.equal(made[0].require_site, true);
+    assert.ok(made[0].brief.includes('Offer a free first assessment') && made[0].brief.includes('every call, chat and WhatsApp'));
+    const row = await one('SELECT k.mode, k.demo_state, c.do_not_call, c.stage FROM company_calls k JOIN companies c ON c.id = k.company_id WHERE k.id = $1', [r.id]);
+    assert.deepEqual([row.mode, row.demo_state, row.do_not_call, row.stage], ['demo', 'ready', true, 'emailed']);
+    const email = await demoPreview(r.id);
+    assert.ok(email.text.includes('Hi Lena,') && email.text.includes('We built an AI assistant for Northwind Clinics') && !email.text.includes('As promised on our call'));
+    // a free email address and no website: made from the prompt alone
+    const g = await createHandDemo({ company: 'Solo Coach', email: 'solo.coach@gmail.com', prompt: 'Life coaching sessions online.' });
+    await new Promise((done) => setTimeout(done, 50));
+    assert.equal(made.length, 2);
+    assert.deepEqual([made[1].website, made[1].require_site], ['', false]);
+    assert.ok(g.note.includes('from your prompt'));
+  });
 });

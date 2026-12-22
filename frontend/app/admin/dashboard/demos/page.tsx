@@ -5,7 +5,7 @@ import Link from 'next/link';
 import { Check, Loader2 } from 'lucide-react';
 import { callAgentApi } from '@/lib/api';
 import CallCard, { CallRow } from '../call-agent/CallCard';
-import { apiMessage, errorBox, input, label, panel, plainButton, primaryButton } from '../find-companies/shared';
+import { apiMessage, errorBox, input, label, panel, plainButton, primaryButton, textarea } from '../find-companies/shared';
 
 interface Engine { ok: boolean; message: string; chat: boolean; voice: boolean; voiceKey: boolean; voicePublicKey: boolean; voiceAgents: number; voiceAgentsOf: number; demos: number }
 interface State { engine: Engine; demoAuto: boolean; demosWaiting: number; hasKey: boolean; demoCounts?: { made: number; waiting: number; approved: number; sent: number; held: number; failed: number } }
@@ -78,6 +78,8 @@ export default function DemosPage() {
 
       {error && <div className={`${errorBox} mb-4`}>{error}</div>}
       {note && <p className="mb-4 text-[16px] text-[#8fd18c]">{note}</p>}
+
+      <NewDemo busy={busy} run={run} engineOk={!!e?.ok} onMade={() => { setOnly('any'); setPage(1); }} />
       {!s && !error && <p className="flex items-center gap-2 text-[#b3ae9f]"><Loader2 className="w-4 h-4 animate-spin" /> Loading</p>}
 
       {allGood && !setup && (
@@ -193,6 +195,59 @@ export default function DemosPage() {
           <button onClick={() => setPage(p => Math.max(1, p - 1))} disabled={page <= 1} className={plainButton}>Back</button>
           <span>Page {page} of {data.pages}</span>
           <button onClick={() => setPage(p => Math.min(data.pages, p + 1))} disabled={page >= data.pages} className={plainButton}>Next</button>
+        </div>
+      )}
+    </div>
+  );
+}
+
+const PROMPT_HINT = `What the AI should know and do on calls, chat and WhatsApp. For example:
+We are Northwind Clinics, a physiotherapy clinic in Austin. Services: back pain, sports injuries, post-surgery rehab.
+Offer a free first assessment. Book Monday to Friday, 8 am to 6 pm. Be warm and short. Ask for name, phone and the problem.`;
+
+/** Make a demo by hand: the company, the email the login goes to, and one prompt that trains calls, chat and WhatsApp. */
+function NewDemo({ busy, run, engineOk, onMade }: { busy: string; run: (what: string, work: () => Promise<unknown>, done: string) => Promise<void>; engineOk: boolean; onMade: () => void }) {
+  const [open, setOpen] = useState(false);
+  const [f, setF] = useState({ company: '', email: '', website: '', contactName: '', country: '', city: '', kind: '', prompt: '' });
+  const set = (k: keyof typeof f) => (ev: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => setF({ ...f, [k]: ev.target.value });
+  const freeMail = /@(gmail|yahoo|hotmail|outlook|live|icloud|aol|proton(mail)?)\./i.test(f.email);
+
+  return (
+    <div className={`${panel} p-4 mb-4`}>
+      <div className="flex flex-wrap items-center gap-3">
+        <p className="flex-1 text-[16px]"><span className="font-semibold">Make a demo</span> for any company: type its name, the email the login goes to, and one prompt. The calls, chat and WhatsApp of the demo all learn your prompt and every page of its website.</p>
+        <button className={open ? plainButton : primaryButton} onClick={() => setOpen(!open)}>{open ? 'Close' : 'Make a demo'}</button>
+      </div>
+      {open && (
+        <div className="grid sm:grid-cols-2 gap-3 mt-4">
+          <div><label className={label}>Company name</label><input className={input} value={f.company} onChange={set('company')} placeholder="Northwind Clinics" /></div>
+          <div><label className={label}>Email (the login goes here)</label><input className={input} value={f.email} onChange={set('email')} placeholder="owner@northwind.com" /></div>
+          <div>
+            <label className={label}>Website</label>
+            <input className={input} value={f.website} onChange={set('website')} placeholder={freeMail ? 'Add it, or the demo learns only your prompt' : 'Empty: taken from the email address'} />
+          </div>
+          <div><label className={label}>Contact name</label><input className={input} value={f.contactName} onChange={set('contactName')} placeholder="Lena Park" /></div>
+          <div><label className={label}>Kind of business</label><input className={input} value={f.kind} onChange={set('kind')} placeholder="dental clinic, law firm, call center..." /></div>
+          <div className="grid grid-cols-2 gap-3">
+            <div><label className={label}>City</label><input className={input} value={f.city} onChange={set('city')} /></div>
+            <div><label className={label}>Country</label><input className={input} value={f.country} onChange={set('country')} /></div>
+          </div>
+          <div className="sm:col-span-2">
+            <label className={label}>The prompt (one for calls, chat and WhatsApp)</label>
+            <textarea className={`${textarea} min-h-[150px]`} value={f.prompt} onChange={set('prompt')} placeholder={PROMPT_HINT} />
+          </div>
+          {!engineOk && <p className="sm:col-span-2 text-[15px] text-[#e0b84a]">The demo maker is not answering right now. The demo is kept and made by itself as soon as it is back.</p>}
+          <div className="sm:col-span-2">
+            <button className={primaryButton} disabled={!!busy || f.company.trim().length < 2 || !f.email.includes('@')}
+              onClick={() => run('newdemo', async () => {
+                await callAgentApi.newDemo(f);
+                setF({ company: '', email: '', website: '', contactName: '', country: '', city: '', kind: '', prompt: '' });
+                setOpen(false);
+                onMade();
+              }, 'Started. It reads their website and trains the calls, chat and WhatsApp (a few minutes). It then shows below, waiting for your OK to email the login.')}>
+              {busy === 'newdemo' && <Loader2 className="w-4 h-4 animate-spin" />} Make the demo
+            </button>
+          </div>
         </div>
       )}
     </div>

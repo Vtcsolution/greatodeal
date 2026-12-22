@@ -3,7 +3,8 @@ import { db, iso } from '../../config/pg';
 import { sendPlainEmail } from '../../utils/emailService';
 import { notify } from '../../utils/notify';
 import { timeZoneFor } from './country';
-import { cleanEmail } from './emailPicker';
+import { cleanEmail, isFreeMailDomain } from './emailPicker';
+import { domainKey } from './dedupe';
 import { logMail } from './mailThread';
 import { buildEmail, typeWords } from './pitch';
 import { fromRow, getSettingsRow } from './pgStore';
@@ -1116,7 +1117,7 @@ export const DEMO_SUBJECT = 'Your {company} AI assistant is live. Talk to it';
 export const DEMO_BODY = [
   'Hi {who},',
   '',
-  'As promised on our call, we built an AI assistant for {company}. It already answers as your business{learned}.',
+  '{opening} built an AI assistant for {company}. It already answers as your business{learned}.',
   '',
   'Talk to it, by voice or chat: {page}',
   'Your dashboard, one click: {link}',
@@ -1133,6 +1134,15 @@ export const DEMO_BODY = [
 
 /** What the demo's agents are told about this business: who it is, what was said on the phone, what its website lacks. */
 export function demoBrief(row: any, call: any, agentName: string): string {
+  if (String(call.demo_brief || '').trim()) {
+    // made by hand: the admin's one prompt trains the calls, the chat and WhatsApp of the demo
+    return [
+      `You are the AI assistant of ${row.name}${row.town || row.country ? ` (${[row.town, row.country].filter(Boolean).join(', ')})` : ''}.${row.website ? ` Website: ${row.website}.` : ''}`,
+      'Follow these instructions from the team, on every call, chat and WhatsApp message:',
+      String(call.demo_brief).trim().slice(0, 4800),
+      'Never invent a price, a service, an opening time or a promise that is not in these instructions or on the website. When you do not know, say the team will confirm, and take the name, phone and email.',
+    ].join('\n').slice(0, 5800);
+  }
   const gaps = websiteGaps(row.signals, row.business_type);
   if (row.business_type === 'call_center') {
     return [
@@ -1167,10 +1177,10 @@ function readDemo(stored: string): DemoData | null {
 
 function demoEmail(row: any, call: any, data: DemoData, agentName: string, postalAddress: string) {
   const values: Record<string, string> = {
-    who: (call.contact_name || '').trim().split(/\s+/)[0] || 'there', agent: agentName, learned: data.learned ? ', and it has read every page of your website' : '',
+    who: (call.contact_name || '').trim().split(/\s+/)[0] || 'there', agent: agentName, opening: call.mode === 'demo' ? 'We' : 'As promised on our call, we', learned: data.learned ? ', and it has read every page of your website' : '',
     link: data.link, login: data.login, loginEmail: data.email, password: data.password, page: data.page || data.link, days: String(data.days || 30),
   };
-  const fill = (text: string) => text.replace(/\{(who|agent|learned|link|login|loginEmail|password|page|days)\}/g, (_m, k) => values[k]);
+  const fill = (text: string) => text.replace(/\{(who|agent|opening|learned|link|login|loginEmail|password|page|days)\}/g, (_m, k) => values[k]);
   return buildEmail(
     { name: row.name, nameProvisional: !!row.name_provisional, town: row.town || '', businessType: row.business_type || '', domainKey: row.domain_key || '', email: data.email,
       unsubToken: row.unsub_token || '', signals: row.signals || null },
@@ -1189,7 +1199,19 @@ const demoNote = (callId: number, text: string, failed = true) =>
  * itself: the admin can make one from the call alone with "Make the demo". Nothing is emailed: it waits for the
  * admin's OK. force: made again by the admin (new password).
  */
+const making = new Set<number>(); // a demo being made right now is never asked for twice
+
 export async function makeDemo(callId: number, force = false, now: Date = new Date()): Promise<string | null> {
+  if (making.has(callId)) return 'Being made.';
+  try {
+    making.add(callId);
+    return await makeDemoNow(callId, force, now);
+  } finally {
+    making.delete(callId);
+  }
+}
+
+async function makeDemoNow(callId: number, force: boolean, now: Date): Promise<string | null> {
   const call = (await db().query('SELECT * FROM company_calls WHERE id = $1', [callId])).rows[0];
   if (!call || !call.company_id) return null;
   if (call.demo_state && !force) return call.demo_note;
@@ -1200,7 +1222,7 @@ export async function makeDemo(callId: number, force = false, now: Date = new Da
   if (!to) return demoNote(callId, 'Not sent: no email address we can use. Check the words of the call.');
   const s = await getCallSettings();
   const website = String(row.website || '').trim();
-  if (!website && !force) {
+  if (!website && !force && call.mode !== 'demo') {
     // nothing to read: never made by itself; the admin decides
     await db().query(`UPDATE company_calls SET demo_tries = 3, demo_note = $2, updated_at = now() WHERE id = $1`,
       [callId, 'Waiting: this company has no website for the AI to read. Press Make the demo to make it from the call alone.']);
@@ -1241,6 +1263,48 @@ export async function makeDemo(callId: number, force = false, now: Date = new Da
   await outside.tell(`Demo ready for your OK: ${row.name}`, `The demo for ${row.name} is made. Open Demos, look at the email, and approve it. It then goes out in the company's own daytime.`,
     { companyId: String(row.id), callId: String(callId), page: 'demos' });
   return note;
+}
+
+export interface HandDemo { company: string; email: string; website?: string; contactName?: string; country?: string; city?: string; kind?: string; prompt?: string }
+
+/**
+ * A demo made by hand on the Demos page: the admin types the company, the email the login goes to, its website
+ * (or it is taken from the email, when that is a company address) and one prompt. The company is kept (never
+ * phoned by itself), and the demo is made the usual way: every page of the website read, the calls, chat and
+ * WhatsApp trained on it and on the prompt, then the email waits for the OK. Gives back the demo's id on Calls.
+ */
+export async function createHandDemo(input: HandDemo): Promise<{ id: number; note: string }> {
+  const email = cleanEmail(String(input.email || ''));
+  const company = String(input.company || '').trim().slice(0, 160);
+  if (company.length < 2) throw new CallError('Type the company name.');
+  if (!email) throw new CallError('Type the email the demo login goes to.');
+  const domain = email.split('@')[1] || '';
+  let website = String(input.website || '').trim();
+  if (!website && domain && !isFreeMailDomain(domain)) website = `https://${domain}`;
+  if (website && !/^https?:\/\//i.test(website)) website = `https://${website}`;
+  const key = domainKey(website);
+  let companyId: number | null = null;
+  if (key) companyId = (await db().query('SELECT id FROM companies WHERE domain_key = $1', [key])).rows[0]?.id ?? null;
+  if (!companyId) companyId = (await db().query('SELECT id FROM companies WHERE lower(email) = $1 ORDER BY id LIMIT 1', [email])).rows[0]?.id ?? null;
+  if (!companyId) {
+    companyId = (await db().query(
+      `INSERT INTO companies (name, email, website, domain_key, business_type, town, country, stage, emailed_at, do_not_call, unsub_token)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, 'emailed', now(), true, $8) RETURNING id`,
+      [company, email, website, key, String(input.kind || '').trim().slice(0, 60) || 'other', String(input.city || '').trim().slice(0, 80), String(input.country || '').trim().slice(0, 60),
+        crypto.randomBytes(16).toString('hex')]
+    )).rows[0].id;
+  } else if (website) {
+    await db().query(`UPDATE companies SET website = CASE WHEN website = '' THEN $2 ELSE website END WHERE id = $1`, [companyId, website]);
+  }
+  const id = (await db().query(
+    `INSERT INTO company_calls (company_id, status, mode, contact_name, contact_email, demo_brief, demo_note, ended_at)
+     VALUES ($1, 'done', 'demo', $2, $3, $4, $5, now()) RETURNING id`,
+    [companyId, String(input.contactName || '').trim().slice(0, 120), email, String(input.prompt || '').trim().slice(0, 5000),
+      website ? 'Being made: reading every page of their website first.' : 'Being made from your prompt (no website to read).']
+  )).rows[0].id as number;
+  // made now when the demo maker is running (else by itself within a few minutes); the page shows how it goes
+  if (await crmReady()) makeDemo(id).catch(() => undefined);
+  return { id, note: website ? `Being made: reading ${website} first, then training the calls, chat and WhatsApp. A few minutes.` : 'Being made from your prompt. A few minutes.' };
 }
 
 /** The email as it will go out, for the admin to read before approving. */
@@ -1312,7 +1376,7 @@ export async function demoTick(now: Date = new Date()): Promise<number> {
   if (!(await crmReady())) return 0;
   const toMake = await db().query(
     `SELECT id FROM company_calls WHERE company_id IS NOT NULL AND status = 'done' AND demo_state = '' AND demo_tries < 3
-       AND (outcome = 'interested' OR info_sent_at IS NOT NULL) ORDER BY id LIMIT 3`
+       AND (outcome = 'interested' OR info_sent_at IS NOT NULL OR mode = 'demo') ORDER BY id LIMIT 3`
   );
   for (const r of toMake.rows) await makeDemo(r.id, false, now);
   const due = await db().query(`SELECT * FROM company_calls WHERE demo_state = 'approved' AND demo_send_at <= $1::timestamptz AND demo_tries < 6 ORDER BY demo_send_at, id LIMIT 5`, [iso(now)]);

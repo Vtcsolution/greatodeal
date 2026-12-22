@@ -224,6 +224,7 @@ export const callAgentApi = {
   demoPreview: (id: string) => api.get(`/calls/${id}/demo`),
   approveDemo: (id: string) => api.post(`/calls/${id}/demo/approve`),
   approveAllDemos: () => api.post('/calls/demos/approve-all'),
+  newDemo: (data: { company: string; email: string; website?: string; contactName?: string; country?: string; city?: string; kind?: string; prompt?: string }) => api.post('/calls/demos/new', data),
   holdDemo: (id: string) => api.post(`/calls/${id}/demo/hold`),
   demoTraining: (id: string) => api.get(`/calls/${id}/demo/train`),
   saveDemoTraining: (id: string, brief: string) => api.put(`/calls/${id}/demo/train`, { brief }),

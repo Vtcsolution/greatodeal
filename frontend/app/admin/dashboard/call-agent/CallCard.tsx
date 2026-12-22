@@ -15,7 +15,7 @@ export interface CallRow {
   website: string;
   phone: string;
   status: 'queued' | 'calling' | 'done' | 'failed' | 'cancelled';
-  mode: 'auto' | 'hand' | 'test' | 'inbound';
+  mode: 'auto' | 'hand' | 'test' | 'inbound' | 'demo';
   callAfter: string | null;
   localTime: string;
   startedAt: string | null;
@@ -205,7 +205,7 @@ export default function CallCard({ call, demoFirst = false }: { call: CallRow; d
           )}
         </div>
       )}
-      {talked && d.demoState !== 'ready' && d.demoState !== 'approved' && (
+      {(talked || call.mode === 'demo') && d.demoState !== 'ready' && d.demoState !== 'approved' && (
         <button onClick={() => demoStep('make', () => callAgentApi.sendDemo(String(call.id)))} disabled={!!making} className={`${plainButton} mt-2`}>
           {making === 'make' ? 'Making the demo (up to 2 minutes)...' : d.demoState ? 'Make the demo again (new password)' : 'Make the demo'}
         </button>
@@ -219,7 +219,7 @@ export default function CallCard({ call, demoFirst = false }: { call: CallRow; d
         <div className="min-w-0">
           <p className="text-[18px] font-semibold text-[#f6f4ee]">{call.name}</p>
           <p className="text-sm text-[#b3ae9f]">
-            {[[call.town, call.country].filter(Boolean).join(', '), call.phone, when(call.startedAt), call.seconds > 0 ? length(call.seconds) : '', call.tries > 1 ? `call ${call.tries}` : '']
+            {[call.mode === 'demo' ? 'Demo made by hand' : '', [call.town, call.country].filter(Boolean).join(', '), call.phone, when(call.startedAt), call.seconds > 0 ? length(call.seconds) : '', call.tries > 1 ? `call ${call.tries}` : '']
               .filter(Boolean).join(' · ')}
           </p>
         </div>

@@ -2,7 +2,7 @@ import { NextFunction, Request, Response, Router } from 'express';
 import { db, pgConfigured } from '../config/pg';
 import { ensureFinderSchema } from '../db/finderSchema';
 import {
-  approveDemoEmail, approveAllDemos, callCompany, callHook, getTraining, holdDemoEmail, openDemoDashboard, previewDemo, saveEngine, saveTraining, setUpEngineVoice, callMe, cancelCall, getState, listCallable, listCalls, publicNumber, saveCrmLink, saveKeys, saveOptions, sendDemo, sendInfoEmail, setUpAgent, switchOn,
+  approveDemoEmail, approveAllDemos, newHandDemo, callCompany, callHook, getTraining, holdDemoEmail, openDemoDashboard, previewDemo, saveEngine, saveTraining, setUpEngineVoice, callMe, cancelCall, getState, listCallable, listCalls, publicNumber, saveCrmLink, saveKeys, saveOptions, sendDemo, sendInfoEmail, setUpAgent, switchOn,
 } from '../controllers/callAgentController';
 import { adminAuth, requireFullAdmin } from '../middleware/adminAuth';
 
@@ -43,6 +43,7 @@ router.get('/list', listCalls);
 router.post('/:id/cancel', cancelCall);
 router.post('/:id/info', sendInfoEmail);
 router.post('/demos/approve-all', approveAllDemos);
+router.post('/demos/new', newHandDemo);
 router.post('/:id/demo', sendDemo);
 router.get('/:id/demo', previewDemo);
 router.post('/:id/demo/approve', approveDemoEmail);
