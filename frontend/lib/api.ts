@@ -142,6 +142,20 @@ export const leadFinderApi = {
   getProspects: () => api.get('/lead-finder/prospects'),
 };
 
+export const linkedinDmApi = {
+  state: () => api.get('/linkedin-dms'),
+  saveSettings: (data: Record<string, unknown>) => api.put('/linkedin-dms/settings', data),
+  connect: () => api.post('/linkedin-dms/connect'),
+  findAccount: () => api.post('/linkedin-dms/account'),
+  check: () => api.post('/linkedin-dms/check'),
+  sendNow: (id: number) => api.post(`/linkedin-dms/replies/${id}/send`),
+  edit: (id: number, text: string) => api.put(`/linkedin-dms/replies/${id}`, { text }),
+  hold: (id: number) => api.post(`/linkedin-dms/replies/${id}/hold`),
+  skip: (id: number) => api.post(`/linkedin-dms/replies/${id}/skip`),
+  redraft: (id: number) => api.post(`/linkedin-dms/replies/${id}/redraft`),
+  setChat: (chatId: string, data: { paused?: boolean; stage?: string }) => api.put(`/linkedin-dms/chats/${encodeURIComponent(chatId)}`, data),
+};
+
 export const hiringApi = {
   overview: () => api.get('/hiring'),
   saveSettings: (data: { addresses?: string; mailboxUser?: string; mailboxPass?: string; forgetLogin?: boolean }) => api.put('/hiring/settings', data),

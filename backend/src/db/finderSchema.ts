@@ -442,6 +442,79 @@ const MIGRATIONS: Array<{ id: string; statements: string[] }> = [
       `INSERT INTO hiring_jobs (title, description, since) VALUES ('SEO, AEO and GEO Specialist (On-site, Lahore)', ${pgText(SEO_JOB)}, DATE '2026-12-01')`,
     ],
   },
+  {
+    // LinkedIn DMs: the admin's LinkedIn connected through the messaging service; every reply to our DMs is
+    // answered by the AI within the hour (a random wait, like a person), demos made and sent from the chat.
+    id: '013_linkedin_dms',
+    statements: [
+      `CREATE TABLE li_settings (
+        id INTEGER PRIMARY KEY DEFAULT 1 CHECK (id = 1),
+        dsn TEXT NOT NULL DEFAULT '',
+        api_key TEXT NOT NULL DEFAULT '',
+        account_id TEXT NOT NULL DEFAULT '',
+        account_name TEXT NOT NULL DEFAULT '',
+        is_on BOOLEAN NOT NULL DEFAULT false,
+        delay_min INTEGER NOT NULL DEFAULT 10,
+        delay_max INTEGER NOT NULL DEFAULT 55,
+        hours_from INTEGER NOT NULL DEFAULT 0,
+        hours_to INTEGER NOT NULL DEFAULT 24,
+        time_zone TEXT NOT NULL DEFAULT 'Asia/Karachi',
+        daily_cap INTEGER NOT NULL DEFAULT 60,
+        only_ours BOOLEAN NOT NULL DEFAULT true,
+        last_poll_at TIMESTAMPTZ,
+        last_ok_at TIMESTAMPTZ,
+        last_error TEXT NOT NULL DEFAULT ''
+      )`,
+      `INSERT INTO li_settings (id) VALUES (1)`,
+      `CREATE TABLE li_chats (
+        chat_id TEXT PRIMARY KEY,
+        person_id TEXT NOT NULL DEFAULT '',
+        name TEXT NOT NULL DEFAULT '',
+        headline TEXT NOT NULL DEFAULT '',
+        location TEXT NOT NULL DEFAULT '',
+        company TEXT NOT NULL DEFAULT '',
+        profile_url TEXT NOT NULL DEFAULT '',
+        profile TEXT NOT NULL DEFAULT '',
+        profile_at TIMESTAMPTZ,
+        website TEXT NOT NULL DEFAULT '',
+        email TEXT NOT NULL DEFAULT '',
+        phone TEXT NOT NULL DEFAULT '',
+        we_started BOOLEAN NOT NULL DEFAULT false,
+        last_at TIMESTAMPTZ,
+        paused BOOLEAN NOT NULL DEFAULT false,
+        stage TEXT NOT NULL DEFAULT 'talking' CHECK (stage IN ('talking', 'demo', 'meeting', 'won', 'lost')),
+        summary TEXT NOT NULL DEFAULT '',
+        demo_id INTEGER,
+        demo_page TEXT NOT NULL DEFAULT '',
+        demo_data TEXT NOT NULL DEFAULT '',
+        demo_note TEXT NOT NULL DEFAULT '',
+        created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+      )`,
+      `CREATE TABLE li_messages (
+        message_id TEXT PRIMARY KEY,
+        chat_id TEXT NOT NULL REFERENCES li_chats (chat_id) ON DELETE CASCADE,
+        from_us BOOLEAN NOT NULL,
+        text TEXT NOT NULL DEFAULT '',
+        at TIMESTAMPTZ NOT NULL
+      )`,
+      `CREATE INDEX li_messages_chat_ix ON li_messages (chat_id, at)`,
+      `CREATE TABLE li_replies (
+        id INTEGER GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+        chat_id TEXT NOT NULL REFERENCES li_chats (chat_id) ON DELETE CASCADE,
+        their_message_id TEXT NOT NULL,
+        text TEXT NOT NULL DEFAULT '',
+        intent TEXT NOT NULL DEFAULT '',
+        state TEXT NOT NULL DEFAULT 'waiting' CHECK (state IN ('waiting', 'held', 'sent', 'skipped', 'failed')),
+        why TEXT NOT NULL DEFAULT '',
+        send_at TIMESTAMPTZ,
+        sent_at TIMESTAMPTZ,
+        tries INTEGER NOT NULL DEFAULT 0,
+        error TEXT NOT NULL DEFAULT '',
+        created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+      )`,
+      `CREATE UNIQUE INDEX li_replies_message_ux ON li_replies (chat_id, their_message_id)`,
+    ],
+  },
 ];
 
 let ready: Promise<void> | null = null;
