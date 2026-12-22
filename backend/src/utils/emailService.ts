@@ -3,6 +3,7 @@ import { ImapFlow } from 'imapflow';
 import { v4 as uuidv4 } from 'uuid';
 import EmailLog, { EmailLogType } from '../models/EmailLog';
 import { Types } from 'mongoose';
+import { isOutside, ourWhatsapp, withWhatsapp } from './whatsappLine';
 
 // No TS types ship for this nodemailer submodule — it's the standard way to
 // build a raw MIME message without actually sending it, needed below to save
@@ -132,7 +133,9 @@ async function saveCopyToSent(options: nodemailer.SendMailOptions, from?: Mailbo
 
 async function sendMail(options: nodemailer.SendMailOptions, from?: MailboxKey): Promise<string | undefined> {
   const mailbox = resolveMailbox(from);
-  const finalOptions = { ...options, from: options.from || `"${mailbox.label}" <${mailbox.address}>` };
+  // anyone outside Greatodeal: our WhatsApp number at the end of the email
+  const withLine = isOutside(options.to) ? withWhatsapp(options, await ourWhatsapp()) : options;
+  const finalOptions = { ...withLine, from: options.from || `"${mailbox.label}" <${mailbox.address}>` };
 
   if (isDev) {
     console.log('\n📧 [DEV] Email not sent — logged instead:');
