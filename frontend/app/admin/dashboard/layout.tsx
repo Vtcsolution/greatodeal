@@ -7,6 +7,7 @@ import { useRouter, usePathname } from 'next/navigation';
 import { useEffect } from 'react';
 import AdminSidebar, { navGroups } from '@/components/admin/AdminSidebar';
 import NotificationBell from '@/components/admin/NotificationBell';
+import { HotContactsBanner } from '@/components/admin/HotContacts';
 import { Menu, ChevronRight } from 'lucide-react';
 
 const allNavItems = navGroups.flatMap(g => g.items.map(item => ({ ...item, group: g.label })));
@@ -98,6 +99,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
               <NotificationBell />
             </div>
           </header>
+          <HotContactsBanner />
           <main className="flex-1 overflow-auto">{children}</main>
         </div>
       </div>

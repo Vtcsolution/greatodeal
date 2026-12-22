@@ -1515,6 +1515,12 @@ export async function record(call: any, data: any, final: boolean): Promise<void
   else if (outcome === 'interested') await db().query(`UPDATE companies SET result = 'replied', replied_at = COALESCE(replied_at, now()), ${stopFollowUp} WHERE id = $1 AND result = 'waiting'`, [row.id]);
 
   if (outcome === 'interested') await sendInfo(call.id, row, next); // they asked for it on the phone: it goes now, by itself
+  // an email they gave on the phone (not the one we had): a hot lead, kept apart and told loudly
+  const given = cleanEmail(next.contactEmail || '');
+  if ((outcome === 'interested' || outcome === 'callback') && given && given !== cleanEmail(row.email || '')) {
+    const { companyShared } = await import('./contactShare');
+    await companyShared(row.id, { phones: [], emails: [given], links: [] }, 'phone call', next.summary).catch(() => false);
+  }
   if (outcome === 'interested' || outcome === 'callback') {
     const infoNote = (await db().query('SELECT info_note FROM company_calls WHERE id = $1', [call.id])).rows[0]?.info_note || '';
     const title = `AI call: ${row.name} ${outcome === 'interested' ? 'wants the details' : 'asked for a call back'}`;

@@ -52,6 +52,7 @@ test('deal desk', async (t) => {
   useDbForTests(db);
   forgetSchemaForTests();
   await ensureFinderSchema(db);
+  await saveDealSettings({ replyNow: false }); // most of these are about the wait; "answer at once" is tested at the end
   const realInbox = threadOutside.inbox;
   const realWrite = dealOutside.write;
   const realSend = dealOutside.send;
@@ -317,5 +318,32 @@ test('deal desk', async (t) => {
     assert.equal((await one('SELECT state FROM deal_answers WHERE company_id = $1', [early])).state, 'ready');
     closeHooks.onStart = realStart;
     closeHooks.pilotLine = realLine;
+  });
+
+  await t.test('answer at once: a reply at night is answered now, and a shared phone makes a hot lead', async () => {
+    const { contactOutside, hotContacts, contactDone } = await import('../contactShare');
+    const told: string[] = [];
+    const realTell = contactOutside.tell;
+    const realWa = contactOutside.whatsapp;
+    contactOutside.tell = async (title) => { told.push(title); };
+    contactOutside.whatsapp = async (text) => { told.push(text); };
+    await saveDealSettings({ replyNow: true, autoSend: true, whatsapp: '923011060841' });
+    const id = await addCompany('Night Owl Dental', 'hello@nightowl-dental.example');
+    const night = at('2026-03-03T23:30:00Z'); // 11.30 pm in London
+    aiReply = { intent: 'interested', summary: 'Wants a call', subject: 'Re: hello', body: 'Thanks! WhatsApp: +923011060841', whatsapp: 'Hi' };
+    sent.length = 0;
+    await replyIn({ from: 'hello@nightowl-dental.example', subject: 'Re: hello', at: night,
+      text: 'Yes please call me on +44 7700 900123 or write to lee@nightowl.example\n\nOn Mon, Sara wrote:\n> WhatsApp +923011060841' });
+    await draftDue(night);
+    assert.equal(sent.filter((m) => m.companyId === id).length, 1); // gone at once, at night
+    const c = await one('SELECT contact_details, contact_shared_at FROM companies WHERE id = $1', [id]);
+    assert.deepEqual(c.contact_details, { phones: ['+44 7700 900123'], emails: ['lee@nightowl.example'], links: [] });
+    assert.ok(told.some((x) => x.startsWith('Hot lead: Night Owl Dental')) && told.some((x) => x.startsWith('HOT LEAD')));
+    assert.equal((await listDeals()).deals.find((d) => d.id === id)?.group, 'contact');
+    assert.ok((await hotContacts()).some((h) => h.id === String(id)));
+    assert.ok(await contactDone('company', String(id)));
+    assert.notEqual((await listDeals()).deals.find((d) => d.id === id)?.group, 'contact');
+    contactOutside.tell = realTell;
+    contactOutside.whatsapp = realWa;
   });
 });

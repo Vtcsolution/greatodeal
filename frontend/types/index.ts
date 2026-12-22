@@ -193,7 +193,7 @@ export interface BusinessOverview {
   topProjects: { _id: string; projectName: string; clientName: string; budget: number; currency: string; status: ProjectStatus; startDate: string }[];
 }
 
-export type NotificationType = 'new_lead' | 'email_opened' | 'email_replied' | 'followup_sent' | 'new_mail' | 'partnership_lead';
+export type NotificationType = 'new_lead' | 'email_opened' | 'email_replied' | 'followup_sent' | 'new_mail' | 'partnership_lead' | 'contact_shared';
 
 export interface AppNotification {
   _id: string;

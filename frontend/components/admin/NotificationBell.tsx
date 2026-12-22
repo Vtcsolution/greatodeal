@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { Bell, UserPlus, MailOpen, Reply, Send, Inbox, Circle } from 'lucide-react';
+import { Bell, UserPlus, MailOpen, Reply, Send, Inbox, Circle, Flame } from 'lucide-react';
 import { useNotifications } from '@/context/NotificationContext';
 import type { AppNotification, NotificationType } from '@/types';
 
@@ -13,6 +13,7 @@ const ICONS: Record<NotificationType, typeof Bell> = {
   followup_sent: Send,
   new_mail: Inbox,
   partnership_lead: UserPlus,
+  contact_shared: Flame,
 };
 
 const timeAgo = (iso: string): string => {
@@ -53,7 +54,7 @@ export default function NotificationBell() {
     // a demo waiting for the OK opens Demos, a call opens Calls, the rest opens the activity list
     const meta = n.meta || {};
     // a company's reply opens the conversation with it, a new email opens the mailbox
-    router.push(meta.page === 'demos' || n.title.startsWith('Demo ready') ? '/admin/dashboard/demos' : meta.callId ? '/admin/dashboard/calls'
+    router.push(n.type === 'contact_shared' ? (meta.chatId ? '/admin/dashboard/linkedin-dms' : '/admin/dashboard/replies?tab=contact') : meta.page === 'demos' || n.title.startsWith('Demo ready') ? '/admin/dashboard/demos' : meta.callId ? '/admin/dashboard/calls'
       : meta.companyId ? `/admin/dashboard/conversation/${meta.companyId}` : n.type === 'new_mail' ? '/admin/dashboard/mailbox'
       : '/admin/dashboard/activity');
   };

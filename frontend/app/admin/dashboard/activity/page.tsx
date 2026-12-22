@@ -4,7 +4,7 @@ import { useState, useMemo } from 'react';
 import Link from 'next/link';
 import { useNotifications } from '@/context/NotificationContext';
 import type { NotificationType } from '@/types';
-import { UserPlus, MailOpen, Reply, Send, Inbox, Bell, Circle } from 'lucide-react';
+import { UserPlus, MailOpen, Reply, Send, Inbox, Bell, Circle, Flame } from 'lucide-react';
 
 const ICONS: Record<NotificationType, typeof Bell> = {
   new_lead: UserPlus,
@@ -13,6 +13,7 @@ const ICONS: Record<NotificationType, typeof Bell> = {
   followup_sent: Send,
   new_mail: Inbox,
   partnership_lead: UserPlus,
+  contact_shared: Flame,
 };
 
 const TYPE_LABELS: Record<NotificationType, string> = {
@@ -22,6 +23,7 @@ const TYPE_LABELS: Record<NotificationType, string> = {
   followup_sent: 'Follow-up sent',
   new_mail: 'New mail',
   partnership_lead: 'Partnership lead',
+  contact_shared: 'Shared their contact',
 };
 
 const fullTime = (iso: string) => new Date(iso).toLocaleString();

@@ -628,6 +628,20 @@ const MIGRATIONS: Array<{ id: string; statements: string[] }> = [
       `CREATE INDEX li_invites_state_ix ON li_invites (state, created_at)`,
     ],
   },
+  {
+    // answers at once, any hour; people who gave a phone, email or profile kept apart until contacted
+    id: '017_contact_shared',
+    statements: [
+      `ALTER TABLE deal_settings ADD COLUMN reply_now BOOLEAN NOT NULL DEFAULT true`,
+      `ALTER TABLE companies ADD COLUMN contact_details JSONB`,
+      `ALTER TABLE companies ADD COLUMN contact_shared_at TIMESTAMPTZ`,
+      `ALTER TABLE companies ADD COLUMN contact_done_at TIMESTAMPTZ`,
+      `ALTER TABLE li_chats ADD COLUMN contact_details JSONB`,
+      `ALTER TABLE li_chats ADD COLUMN contact_shared_at TIMESTAMPTZ`,
+      `ALTER TABLE li_chats ADD COLUMN contact_done_at TIMESTAMPTZ`,
+      `CREATE INDEX companies_contact_ix ON companies (contact_shared_at) WHERE contact_shared_at IS NOT NULL`,
+    ],
+  },
 ];
 
 let ready: Promise<void> | null = null;

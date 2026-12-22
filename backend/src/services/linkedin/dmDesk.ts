@@ -6,6 +6,8 @@ import { decryptSecret, encryptSecret } from '../companyFinder/secrets';
 import { dealOutside, getDealSettings } from '../companyFinder/dealDesk';
 import { crmReady, getCallSettings, outside as callOutside } from '../companyFinder/callAgent';
 import { Access, LiChat, LiMessage, LiProfile, unipile } from './unipile';
+import { chatShared, findContacts } from '../companyFinder/contactShare';
+import { DEFAULT_OUR_WHATSAPP } from '../../utils/whatsappLine';
 
 /**
  * LinkedIn DMs: the admin sends DMs to new connections by hand; when someone answers, the AI reads the whole
@@ -338,6 +340,11 @@ export async function draftReply(chatId: string, theirMessageId: string, theirAt
   );
   const who = chat.name || 'Someone';
   const theirLast = (await db().query('SELECT text FROM li_messages WHERE message_id = $1', [theirMessageId])).rows[0]?.text || '';
+  // a phone, an email or a link in their message (or one the AI read from it): a hot lead, told loudly
+  const found = findContacts(theirLast, { ourNumbers: [deal.whatsapp, DEFAULT_OUR_WHATSAPP] });
+  const aiEmail = cleanEmail(String(j?.email || ''));
+  if (aiEmail && !found.emails.includes(aiEmail) && String(theirLast).toLowerCase().includes(aiEmail)) found.emails.push(aiEmail);
+  await chatShared(chatId, found, String(theirLast)).catch(() => false);
   if (why) {
     await liOutside.tell(`${who} replied on LinkedIn: needs you`, `"${String(theirLast).slice(0, 160)}" ${why}${demoNote && !why.includes(demoNote) ? ` ${demoNote}` : ''}`, { kind: 'linkedin', chatId });
     liOutside.whatsapp(`Greatodeal LinkedIn: ${who} replied and needs you. ${why}`).catch(() => undefined);

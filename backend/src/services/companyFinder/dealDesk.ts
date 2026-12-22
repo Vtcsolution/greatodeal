@@ -8,6 +8,8 @@ import { cleanEmail, isFreeMailDomain } from './emailPicker';
 import { inBestWindow, nextBestTime, nextWorkTime } from './bestTime';
 import { timeZoneFor } from './country';
 import { e164 } from './callAgent';
+import { companyShared, findContacts } from './contactShare';
+import { DEFAULT_OUR_WHATSAPP } from '../../utils/whatsappLine';
 
 /**
  * Deal desk: the moment a company writes back, the AI reads the whole conversation and writes the
@@ -23,16 +25,16 @@ const INTENTS: Intent[] = ['interested', 'question', 'price', 'meeting', 'start'
 const AUTO_INTENTS = new Set<Intent>(['interested', 'question', 'price', 'meeting', 'start', 'other']);
 const MAX_DRAFT_TRIES = 3;
 
-export interface DealSettings { autoSend: boolean; delayMin: number; bookingLink: string; whatsapp: string; offer: string; signer: string; nudges: number; nudgeDays: number }
+export interface DealSettings { autoSend: boolean; replyNow: boolean; delayMin: number; bookingLink: string; whatsapp: string; offer: string; signer: string; nudges: number; nudgeDays: number }
 
 const COLUMNS: Record<keyof DealSettings, string> = {
-  autoSend: 'auto_send', delayMin: 'delay_min', bookingLink: 'booking_link', whatsapp: 'whatsapp', offer: 'offer', signer: 'signer', nudges: 'nudges', nudgeDays: 'nudge_days',
+  autoSend: 'auto_send', replyNow: 'reply_now', delayMin: 'delay_min', bookingLink: 'booking_link', whatsapp: 'whatsapp', offer: 'offer', signer: 'signer', nudges: 'nudges', nudgeDays: 'nudge_days',
 };
 
 export async function getDealSettings(): Promise<DealSettings> {
   const r = (await db().query('SELECT * FROM deal_settings WHERE id = 1')).rows[0] || {};
   return {
-    autoSend: r.auto_send !== false, delayMin: Number(r.delay_min ?? 5), bookingLink: r.booking_link || '', whatsapp: r.whatsapp || '',
+    autoSend: r.auto_send !== false, replyNow: r.reply_now !== false, delayMin: Number(r.delay_min ?? 5), bookingLink: r.booking_link || '', whatsapp: r.whatsapp || '',
     offer: r.offer || '', signer: r.signer || 'Zia Shafique', nudges: Number(r.nudges ?? 2), nudgeDays: Number(r.nudge_days ?? 2),
   };
 }
@@ -40,6 +42,7 @@ export async function getDealSettings(): Promise<DealSettings> {
 export async function saveDealSettings(patch: Partial<DealSettings>): Promise<DealSettings> {
   const clean: Partial<DealSettings> = {};
   if (patch.autoSend !== undefined) clean.autoSend = !!patch.autoSend;
+  if (patch.replyNow !== undefined) clean.replyNow = !!patch.replyNow;
   if (patch.delayMin !== undefined) clean.delayMin = Math.max(0, Math.min(1440, Math.round(Number(patch.delayMin) || 0)));
   if (patch.bookingLink !== undefined) clean.bookingLink = /^https?:\/\/\S+$/i.test(String(patch.bookingLink).trim()) ? String(patch.bookingLink).trim().slice(0, 300) : '';
   if (patch.whatsapp !== undefined) clean.whatsapp = String(patch.whatsapp).replace(/\D/g, '').slice(0, 15);
@@ -131,6 +134,11 @@ export async function replyIn(mail: { from: string; subject: string; text: strin
       [c.id, mail.at.toISOString()]
     );
     out.push({ id: c.id, name: c.name });
+    // a phone, another email or a profile in their words: a hot lead, kept apart and told loudly
+    if (mail.live !== false) {
+      const ours = [(await getDealSettings()).whatsapp, DEFAULT_OUR_WHATSAPP];
+      await companyShared(c.id, findContacts(mail.text, { ourNumbers: ours, fromAddress: mail.from }), 'email reply', withoutQuote(mail.text).slice(0, 200)).catch(() => false);
+    }
   }
   return out; // the caller starts draftDue(), so the answer is written within seconds
 }
@@ -275,6 +283,7 @@ export async function draftDue(now: Date = new Date()): Promise<number> {
   for (const row of rows) {
     if (await draftOne(row, now)) done += 1;
   }
+  if (done) await sendDue(now); // "answer at once": it goes now, not on the next minute
   return done;
 }
 
@@ -353,6 +362,7 @@ async function draftOne(row: any, now: Date): Promise<boolean> {
     const zone = c.time_zone || timeZoneFor(c.country_code || '', null);
     // a nudge goes in their best hours (Tue to Thu morning); an answer goes in their working hours, never at night
     if (row.kind === 'nudge') { if (!inBestWindow(sendAt, zone)) sendAt = nextBestTime(sendAt, zone); }
+    else if (settings.replyNow) sendAt = now; // they just wrote: the answer goes at once, any hour
     else sendAt = nextWorkTime(sendAt, zone);
   }
   await db().query(
@@ -361,7 +371,7 @@ async function draftOne(row: any, now: Date): Promise<boolean> {
   );
   if (row.kind === 'answer') {
     const wait = sendAt ? Math.max(0, Math.round((sendAt.getTime() - now.getTime()) / 60000)) : 0;
-    const when = sendAt ? (wait <= 60 ? `It goes by itself in ${minutes(wait)} unless you change it.` : `It goes by itself at the start of their working day (${sendAt.toISOString().slice(0, 16).replace('T', ' ')} UTC) unless you change it.`)
+    const when = sendAt ? (wait <= 0 ? 'It goes now.' : wait <= 60 ? `It goes by itself in ${minutes(wait)} unless you change it.` : `It goes by itself at the start of their working day (${sendAt.toISOString().slice(0, 16).replace('T', ' ')} UTC) unless you change it.`)
       : 'Open Replies to look at it and send it.';
     const said = draft.summary ? `They said: ${draft.summary}.` : `"${row.their_subject || 'their email'}"`;
     await notify('email_replied', `${c.name} replied: answer ready`, `${said} The answer is written. ${when}`, undefined, { companyId: String(c.id), kind: 'deal' });
@@ -523,11 +533,12 @@ export async function dealTick(now: Date = new Date()): Promise<void> {
 
 /* ---------- the list ---------- */
 
-export type DealGroup = 'answer' | 'waiting' | 'meeting' | 'won' | 'lost';
+export type DealGroup = 'contact' | 'answer' | 'waiting' | 'meeting' | 'won' | 'lost';
 
 export async function listDeals(): Promise<{ deals: any[]; counts: Record<DealGroup, number> }> {
   const { rows } = await db().query(
     `SELECT c.id, c.name, c.town, c.country, c.country_code, c.email, c.phone, c.whatsapp, c.website, c.result, c.unsubscribed, c.deal_nudges, c.replied_at,
+       c.contact_details, c.contact_shared_at, c.contact_done_at,
        (SELECT row_to_json(a) FROM (SELECT id, kind, intent, summary, to_address, subject, body, whatsapp, state, send_at, sent_at, their_from, their_subject, their_text, their_at, error
           FROM deal_answers d WHERE d.company_id = c.id ORDER BY (d.state IN ('drafting', 'ready', 'failed')) DESC, d.id DESC LIMIT 1) a) AS answer,
        (SELECT max(d.their_at) FROM deal_answers d WHERE d.company_id = c.id AND d.kind = 'answer') AS last_them,
@@ -535,20 +546,21 @@ export async function listDeals(): Promise<{ deals: any[]; counts: Record<DealGr
        (SELECT row_to_json(x) FROM (SELECT outcome, summary, contact_name, contact_email, callback_time, ended_at FROM company_calls k
           WHERE k.company_id = c.id AND k.outcome IN ('interested', 'callback') ORDER BY k.id DESC LIMIT 1) x) AS call
      FROM companies c
-     WHERE c.result IN ('replied', 'meeting', 'won')
+     WHERE c.result IN ('replied', 'meeting', 'won') OR c.contact_shared_at IS NOT NULL
         OR EXISTS (SELECT 1 FROM deal_answers d WHERE d.company_id = c.id AND d.intent NOT IN ('auto_reply'))
      ORDER BY COALESCE((SELECT max(d.their_at) FROM deal_answers d WHERE d.company_id = c.id), c.replied_at, c.updated_at) DESC
      LIMIT 400`
   );
-  const counts: Record<DealGroup, number> = { answer: 0, waiting: 0, meeting: 0, won: 0, lost: 0 };
+  const counts: Record<DealGroup, number> = { contact: 0, answer: 0, waiting: 0, meeting: 0, won: 0, lost: 0 };
   const deals = rows.map((r) => {
     const open = r.answer && ['drafting', 'ready', 'failed'].includes(r.answer.state);
-    const group: DealGroup = r.result === 'won' ? 'won' : r.result === 'not_interested' ? 'lost' : r.result === 'meeting' ? 'meeting' : open ? 'answer' : 'waiting';
+    const hot = !!r.contact_shared_at && !r.contact_done_at && !r.unsubscribed;
+    const group: DealGroup = r.result === 'won' ? 'won' : r.result === 'not_interested' ? 'lost' : hot ? 'contact' : r.result === 'meeting' ? 'meeting' : open ? 'answer' : 'waiting';
     counts[group] += 1;
     const phone = e164(r.whatsapp || r.phone || '', r.country_code || '');
     return { ...r, group, phoneE164: phone, waNumber: phone.replace(/\D/g, '') };
   });
-  const order: DealGroup[] = ['answer', 'meeting', 'waiting', 'won', 'lost'];
+  const order: DealGroup[] = ['contact', 'answer', 'meeting', 'waiting', 'won', 'lost'];
   deals.sort((a, b) => order.indexOf(a.group) - order.indexOf(b.group));
   return { deals, counts };
 }

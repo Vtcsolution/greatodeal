@@ -2,11 +2,11 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
-import { CalendarCheck, ChevronDown, ExternalLink, Loader2, Mail, MessageCircle, Pause, Phone, PhoneCall, RotateCw, Send, Trophy, XCircle } from 'lucide-react';
+import { CalendarCheck, Check, ChevronDown, ExternalLink, Flame, Loader2, Mail, MessageCircle, Pause, Phone, PhoneCall, RotateCw, Send, Trophy, XCircle } from 'lucide-react';
 import { companyFinderApi } from '@/lib/api';
 import { apiMessage, errorBox, input, label, panel, plainButton, primaryButton, textarea, when } from '../find-companies/shared';
 
-type Group = 'answer' | 'meeting' | 'waiting' | 'won' | 'lost';
+type Group = 'contact' | 'answer' | 'meeting' | 'waiting' | 'won' | 'lost';
 
 interface Answer {
   id: number; kind: 'answer' | 'nudge'; intent: string; summary: string; to_address: string; subject: string; body: string; whatsapp: string;
@@ -17,11 +17,13 @@ interface Deal {
   id: number; name: string; town: string; country: string; email: string; phone: string; website: string; result: string; deal_nudges: number;
   replied_at: string | null; last_them: string | null; demo_url: string | null; phoneE164: string; waNumber: string; group: Group;
   answer: Answer | null;
+  contact_details: { phones?: string[]; emails?: string[]; links?: string[] } | null; contact_shared_at: string | null; contact_done_at: string | null;
   call: { outcome: string; summary: string; contact_name: string; contact_email: string; callback_time: string; ended_at: string | null } | null;
 }
-interface Settings { autoSend: boolean; delayMin: number; bookingLink: string; whatsapp: string; offer: string; signer: string; nudges: number; nudgeDays: number }
+interface Settings { autoSend: boolean; replyNow: boolean; delayMin: number; bookingLink: string; whatsapp: string; offer: string; signer: string; nudges: number; nudgeDays: number }
 
 const TABS: Array<{ key: Group; label: string }> = [
+  { key: 'contact', label: 'Shared contact' },
   { key: 'answer', label: 'Answer now' },
   { key: 'meeting', label: 'Meetings' },
   { key: 'waiting', label: 'Waiting for them' },
@@ -52,7 +54,7 @@ function inMin(iso: string | null): string {
 /** Everyone who answered us: the AI answer for each, quick ways to reach them, and the result. */
 export default function RepliesPage() {
   const [deals, setDeals] = useState<Deal[]>([]);
-  const [counts, setCounts] = useState<Record<Group, number>>({ answer: 0, meeting: 0, waiting: 0, won: 0, lost: 0 });
+  const [counts, setCounts] = useState<Record<Group, number>>({ contact: 0, answer: 0, meeting: 0, waiting: 0, won: 0, lost: 0 });
   const [settings, setSettings] = useState<Settings | null>(null);
   const [tab, setTab] = useState<Group>('answer');
   const [error, setError] = useState('');
@@ -67,7 +69,10 @@ export default function RepliesPage() {
       setSettings((s) => s || d.settings);
       if (!picked.current) {
         picked.current = true;
-        if (!d.counts.answer) setTab(d.counts.meeting ? 'meeting' : 'waiting');
+        const asked = typeof window !== 'undefined' ? new URLSearchParams(window.location.search).get('tab') : null;
+        if (asked && TABS.some((t) => t.key === asked)) setTab(asked as Group);
+        else if (d.counts.contact) setTab('contact'); // people who shared their contact come first
+        else if (!d.counts.answer) setTab(d.counts.meeting ? 'meeting' : 'waiting');
       }
       setError('');
     } catch (err) {
@@ -97,8 +102,8 @@ export default function RepliesPage() {
       <div className="flex flex-wrap gap-2 my-5">
         {TABS.map((t) => (
           <button key={t.key} onClick={() => setTab(t.key)}
-            className={`h-9 px-4 rounded-full text-[16px] border transition-colors ${tab === t.key ? 'bg-[#3d8547] border-[#3d8547] text-white' : 'border-[#4d4a40] text-[#e2ded2] hover:bg-white/[0.06]'}`}>
-            {t.label} <span className="opacity-80">({counts[t.key] || 0})</span>
+            className={`h-9 px-4 rounded-full text-[16px] border transition-colors inline-flex items-center gap-1.5 ${tab === t.key ? (t.key === 'contact' ? 'bg-amber-500 border-amber-500 text-black' : 'bg-[#3d8547] border-[#3d8547] text-white') : t.key === 'contact' && counts.contact ? 'border-amber-400 text-amber-200 hover:bg-amber-500/10' : 'border-[#4d4a40] text-[#e2ded2] hover:bg-white/[0.06]'}`}>
+            {t.key === 'contact' && <Flame className="w-4 h-4" />}{t.label} <span className="opacity-80">({counts[t.key] || 0})</span>
           </button>
         ))}
       </div>
@@ -107,7 +112,7 @@ export default function RepliesPage() {
       {!loaded && <p className="flex items-center gap-2 text-[#b3ae9f]"><Loader2 className="w-4 h-4 animate-spin" /> Loading</p>}
       {loaded && shown.length === 0 && (
         <div className={`${panel} p-5 text-[16px] text-[#e2ded2]`}>
-          {tab === 'answer' ? 'Nobody is waiting for an answer. When a company writes back, its answer appears here within a minute.' : 'Nothing here yet.'}
+          {tab === 'contact' ? 'Nobody shared a phone, email or profile yet. When someone does, they show here first, with a loud alert.' : tab === 'answer' ? 'Nobody is waiting for an answer. When a company writes back, its answer appears here within a minute.' : 'Nothing here yet.'}
         </div>
       )}
       <ul className="space-y-4">
@@ -141,10 +146,14 @@ function SettingsPanel({ settings, onSaved }: { settings: Settings; onSaved: (s:
       <div className="flex flex-wrap items-center gap-3">
         <label className="inline-flex items-center gap-2 text-[16px] cursor-pointer">
           <input type="checkbox" className="w-4 h-4 accent-[#3d8547]" checked={s.autoSend} disabled={busy} onChange={(e) => save({ autoSend: e.target.checked })} />
-          Answers go by themselves {s.delayMin} min after they are written, in their working hours
+          {s.replyNow ? 'Answers go by themselves at once, any hour' : `Answers go by themselves ${s.delayMin} min after they are written, in their working hours`}
+        </label>
+        <label className="inline-flex items-center gap-2 text-[16px] cursor-pointer">
+          <input type="checkbox" className="w-4 h-4 accent-[#3d8547]" checked={s.replyNow} disabled={busy || !s.autoSend} onChange={(e) => save({ replyNow: e.target.checked })} />
+          Answer at once
         </label>
         <span className="text-[16px] text-[#b3ae9f]">
-          {s.autoSend ? 'Every real email gets its answer, with our WhatsApp number. Automatic "we got your email" messages get none. Written at night, it goes at 8 am their time.' : 'Every answer waits for you to press Send.'}
+          {!s.autoSend ? 'Every answer waits for you to press Send.' : s.replyNow ? 'Every real email gets its answer within a minute or two, with our WhatsApp number for quick contact. Automatic "we got your email" messages get none.' : 'Every real email gets its answer, with our WhatsApp number. Automatic "we got your email" messages get none. Written at night, it goes at 8 am their time.'}
         </span>
         <button onClick={() => setOpen(!open)} className={`${plainButton} ml-auto`}>
           How answers are written <ChevronDown className={`w-4 h-4 transition-transform ${open ? 'rotate-180' : ''}`} />
@@ -242,6 +251,9 @@ function DealCard({ deal: d, settings, onChange }: { deal: Deal; settings: Setti
         {a?.intent && INTENT[a.intent] && <span className="text-sm px-2 py-0.5 rounded-full border border-[#4d4a40] text-[#e2ded2]">{INTENT[a.intent]}</span>}
       </div>
 
+      {/* They shared a way to reach them */}
+      {d.contact_shared_at && !d.contact_done_at && <ContactBox deal={d} onDone={onChange} />}
+
       {/* What they said */}
       {a?.kind === 'answer' && theirWords && (
         <div className="mt-3 rounded-xl bg-[#201f1a] border border-[#3a372f] p-3">
@@ -321,5 +333,35 @@ function DealCard({ deal: d, settings, onChange }: { deal: Deal; settings: Setti
       {error && <div className={`${errorBox} mt-3`}>{error}</div>}
       {note && <p className="text-[16px] text-[#8fd18c] mt-2">{note}</p>}
     </li>
+  );
+}
+
+function ContactBox({ deal: d, onDone }: { deal: Deal; onDone: () => void }) {
+  const c = d.contact_details || {};
+  const [busy, setBusy] = useState(false);
+  const done = async () => {
+    setBusy(true);
+    try {
+      await companyFinderApi.contactDone('company', String(d.id));
+      onDone();
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <div className="mt-3 rounded-xl border-2 border-amber-400/60 bg-amber-500/[0.08] p-3">
+      <p className="text-[16px] text-amber-200 font-medium flex items-center gap-2 mb-2"><Flame className="w-4 h-4 text-amber-400" /> They shared their contact {ago(d.contact_shared_at)}. Reach them now.</p>
+      <div className="flex flex-wrap gap-2">
+        {(c.phones || []).map((p) => (
+          <span key={p} className="inline-flex gap-2">
+            <a className={primaryButton} href={`tel:${p.replace(/[^\d+]/g, '')}`}><Phone className="w-4 h-4" /> {p}</a>
+            <a className={plainButton} href={`https://wa.me/${p.replace(/\D/g, '').replace(/^00/, '')}`} target="_blank" rel="noreferrer"><MessageCircle className="w-4 h-4" /> WhatsApp</a>
+          </span>
+        ))}
+        {(c.emails || []).map((e) => <a key={e} className={plainButton} href={`mailto:${e}`}><Mail className="w-4 h-4" /> {e}</a>)}
+        {(c.links || []).map((l) => <a key={l} className={plainButton} href={l} target="_blank" rel="noreferrer"><ExternalLink className="w-4 h-4" /> {l.replace(/^https?:\/\/(www\.)?/, '').slice(0, 40)}</a>)}
+        <button className={`${plainButton} ml-auto`} disabled={busy} onClick={done}><Check className="w-4 h-4" /> I contacted them</button>
+      </div>
+    </div>
   );
 }

@@ -1,6 +1,7 @@
 import { Request, Response } from 'express';
 import { getDealSettings, holdAnswer, listDeals, redraftAnswer, saveDealSettings, sendAnswer, skipAnswer } from '../services/companyFinder/dealDesk';
 import { callByHand } from '../services/companyFinder/callAgent';
+import { contactDone, hotContacts } from '../services/companyFinder/contactShare';
 
 /** Deal desk: everyone who answered us, the AI answer for each, and the quick ways to reach them. */
 
@@ -80,5 +81,26 @@ export const postCallNow = async (req: Request, res: Response): Promise<void> =>
     res.json({ success: true, data: { callId: r.callId } });
   } catch (err) {
     oops(res, 'call', err);
+  }
+};
+
+/** People who gave a phone, an email or a profile, not contacted yet: shown at the top of the dashboard. */
+export const getHotContacts = async (_req: Request, res: Response): Promise<void> => {
+  try {
+    res.json({ success: true, data: await hotContacts() });
+  } catch (err) {
+    oops(res, 'hot contacts', err);
+  }
+};
+
+export const postContactDone = async (req: Request, res: Response): Promise<void> => {
+  try {
+    const source = req.body?.source === 'linkedin' ? 'linkedin' : 'company';
+    const id = String(req.body?.id || '').slice(0, 200);
+    if (!id) return fail(res, 400, 'Pick a lead.');
+    if (!(await contactDone(source, id))) return fail(res, 404, 'Lead not found.');
+    res.json({ success: true });
+  } catch (err) {
+    oops(res, 'contact done', err);
   }
 };

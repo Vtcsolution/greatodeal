@@ -64,7 +64,9 @@ test('LinkedIn DMs', async (t) => {
     },
     send: async (_a, _acc, chatId, text) => {
       sent.push({ chat: chatId, text });
-      const m = msg(true, text, new Date().toISOString());
+      // just after the chat's last message (the test's own clock, never today's real time)
+      const lastAt = Math.max(0, ...(messages[chatId] || []).map((x) => Date.parse(x.timestamp)));
+      const m = msg(true, text, new Date(lastAt + 60_000).toISOString());
       messages[chatId].push(m);
       return m.id;
     },

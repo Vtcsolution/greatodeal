@@ -4,6 +4,7 @@ import { useState, useEffect, useMemo, useRef } from 'react';
 import Link from 'next/link';
 import { adminApi, blogApi, contactApi, growthApi } from '@/lib/api';
 import type { BusinessOverview } from '@/types';
+import { HotContactsPanel } from '@/components/admin/HotContacts';
 import {
   FileText, MessageSquare, Mail, Eye, Users, TrendingUp, DollarSign, Trophy,
   Snowflake, Flame, Zap, ArrowUpRight, MailCheck, MailOpen, Wallet, Wrench, Rocket, Lightbulb,
@@ -176,6 +177,7 @@ export default function AdminDashboardPage() {
       <h1 className="text-xl sm:text-2xl font-bold text-white mb-1">Business Overview</h1>
       <p className="text-white/50 text-sm mb-6 sm:mb-8">Leads, email performance, and revenue at a glance.</p>
 
+      <HotContactsPanel />
       <GrowthPanel />
 
       {overview && (

@@ -7,7 +7,7 @@ import {
   getCounts, getGeo, editCompany, readSiteAgain, setWhatsappSent, addCompanyByHand, clearCompanies, sendNext, searchPlaceAgain,
 } from '../controllers/companyFinderController';
 import { adminAuth, requireFullAdmin } from '../middleware/adminAuth';
-import { getDeals, postCallNow, postHoldAnswer, postRedraftAnswer, postSendAnswer, postSkipAnswer, putDealSettings } from '../controllers/dealController';
+import { getDeals, getHotContacts, postCallNow, postContactDone, postHoldAnswer, postRedraftAnswer, postSendAnswer, postSkipAnswer, putDealSettings } from '../controllers/dealController';
 
 // "Find companies": full admins only (it holds source keys and sends cold email).
 const router = Router();
@@ -32,6 +32,8 @@ router.get('/options', getOptions);
 
 // Deal desk: replies, the AI answers, quick ways to reach them
 router.get('/deals', getDeals);
+router.get('/deals/hot', getHotContacts);
+router.post('/deals/contacted', postContactDone);
 router.put('/deals/settings', putDealSettings);
 router.post('/deals/answers/:id/send', postSendAnswer);
 router.post('/deals/answers/:id/skip', postSkipAnswer);
