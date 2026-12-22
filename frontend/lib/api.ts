@@ -156,6 +156,14 @@ export const linkedinDmApi = {
   setChat: (chatId: string, data: { paused?: boolean; stage?: string }) => api.put(`/linkedin-dms/chats/${encodeURIComponent(chatId)}`, data),
 };
 
+export const growthApi = {
+  overview: () => api.get('/growth'),
+  saveWeek: (start: string, data: Record<string, number | string>) => api.put(`/growth/weeks/${start}`, data),
+  saveTargets: (data: Record<string, number>) => api.put('/growth/targets', data),
+  saveChecks: (checks: string[]) => api.put('/growth/checks', { checks }),
+  restart: () => api.post('/growth/restart'),
+};
+
 export const hiringApi = {
   overview: () => api.get('/hiring'),
   saveSettings: (data: { addresses?: string; mailboxUser?: string; mailboxPass?: string; forgetLogin?: boolean }) => api.put('/hiring/settings', data),

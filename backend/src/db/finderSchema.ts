@@ -525,6 +525,30 @@ const MIGRATIONS: Array<{ id: string; statements: string[] }> = [
       `ALTER TABLE company_calls ADD COLUMN demo_brief TEXT NOT NULL DEFAULT ''`,
     ],
   },
+  {
+    // Growth plan: the weekly targets, the numbers the admin types by hand each week (LinkedIn requests, videos,
+    // meetings, pilots, paid clients) and the 30-day plan's ticked steps. Everything else is counted from the data.
+    id: '015_growth',
+    statements: [
+      `CREATE TABLE growth_settings (
+        id INTEGER PRIMARY KEY DEFAULT 1 CHECK (id = 1),
+        targets JSONB NOT NULL DEFAULT '{}',
+        checks JSONB NOT NULL DEFAULT '[]',
+        started_on DATE
+      )`,
+      `INSERT INTO growth_settings (id) VALUES (1)`,
+      `CREATE TABLE growth_weeks (
+        week_start DATE PRIMARY KEY,
+        li_requests INTEGER NOT NULL DEFAULT 0,
+        videos INTEGER NOT NULL DEFAULT 0,
+        meetings INTEGER NOT NULL DEFAULT 0,
+        pilots INTEGER NOT NULL DEFAULT 0,
+        clients INTEGER NOT NULL DEFAULT 0,
+        note TEXT NOT NULL DEFAULT '',
+        updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+      )`,
+    ],
+  },
 ];
 
 let ready: Promise<void> | null = null;

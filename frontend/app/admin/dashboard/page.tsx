@@ -2,11 +2,11 @@
 
 import { useState, useEffect, useMemo, useRef } from 'react';
 import Link from 'next/link';
-import { adminApi, blogApi, contactApi } from '@/lib/api';
+import { adminApi, blogApi, contactApi, growthApi } from '@/lib/api';
 import type { BusinessOverview } from '@/types';
 import {
   FileText, MessageSquare, Mail, Eye, Users, TrendingUp, DollarSign, Trophy,
-  Snowflake, Flame, Zap, ArrowUpRight, MailCheck, MailOpen, Wallet, Wrench,
+  Snowflake, Flame, Zap, ArrowUpRight, MailCheck, MailOpen, Wallet, Wrench, Rocket, Lightbulb,
 } from 'lucide-react';
 
 const ACCENT = '#6EE7B7';
@@ -98,6 +98,50 @@ function BarRow({ label, count, max, color, icon: Icon }: { label: string; count
   );
 }
 
+type GrowthStep = 'messages' | 'replies' | 'demos' | 'meetings' | 'pilots' | 'clients';
+const GROWTH_STEPS: Array<{ key: GrowthStep; label: string }> = [
+  { key: 'messages', label: 'Messages' },
+  { key: 'replies', label: 'Replies' },
+  { key: 'demos', label: 'Demos' },
+  { key: 'meetings', label: 'Calls / meetings' },
+  { key: 'pilots', label: 'Pilots' },
+  { key: 'clients', label: 'Paid clients' },
+];
+
+/** This week's sales funnel against the targets, from the Growth plan page. Hidden when it cannot load. */
+function GrowthPanel() {
+  const [g, setG] = useState<{ weeks: Array<{ funnel: Record<GrowthStep, number> }>; targets: Record<GrowthStep, number>; tip: { step: string; text: string } } | null>(null);
+  useEffect(() => {
+    growthApi.overview().then((r) => setG(r.data.data)).catch(() => setG(null));
+  }, []);
+  if (!g || !g.weeks.length) return null;
+  const cur = g.weeks[0].funnel;
+  return (
+    <div className="bg-[#161616] rounded-2xl border border-white/10 p-4 sm:p-6 mb-6 sm:mb-8">
+      <div className="flex items-center justify-between gap-3 mb-4">
+        <h2 className="font-semibold text-white text-sm sm:text-base flex items-center gap-2"><Rocket className="w-4 h-4 text-[#6EE7B7]" />This week&apos;s sales</h2>
+        <Link href="/admin/dashboard/growth" className="text-xs text-[#6EE7B7] hover:underline flex items-center gap-1">Growth plan <ArrowUpRight className="w-3.5 h-3.5" /></Link>
+      </div>
+      <div className="grid grid-cols-3 lg:grid-cols-6 gap-3 mb-4">
+        {GROWTH_STEPS.map(({ key, label }) => {
+          const target = g.targets[key] || 0;
+          const pct = target ? Math.min(100, Math.round((cur[key] / target) * 100)) : 0;
+          return (
+            <div key={key} className={`p-3 rounded-xl bg-white/[0.03] ${g.tip.step === key ? 'ring-1 ring-amber-400/60' : ''}`}>
+              <div className="text-lg font-bold text-white tabular-nums">{cur[key]}<span className="text-xs font-normal text-white/40"> / {target}</span></div>
+              <div className="text-xs text-white/40 mb-2">{label}</div>
+              <div className="h-1.5 rounded-full bg-white/[0.06] overflow-hidden">
+                <div className="h-full rounded-full" style={{ width: `${Math.max(pct, cur[key] ? 3 : 0)}%`, backgroundColor: pct >= 100 ? ACCENT : '#3987e5' }} />
+              </div>
+            </div>
+          );
+        })}
+      </div>
+      <div className="flex items-start gap-2 text-sm text-white/70"><Lightbulb className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />{g.tip.text}</div>
+    </div>
+  );
+}
+
 export default function AdminDashboardPage() {
   const [overview, setOverview] = useState<BusinessOverview | null>(null);
   const [loading, setLoading] = useState(true);
@@ -131,6 +175,8 @@ export default function AdminDashboardPage() {
     <div className="p-4 sm:p-6 lg:p-8">
       <h1 className="text-xl sm:text-2xl font-bold text-white mb-1">Business Overview</h1>
       <p className="text-white/50 text-sm mb-6 sm:mb-8">Leads, email performance, and revenue at a glance.</p>
+
+      <GrowthPanel />
 
       {overview && (
         <>
