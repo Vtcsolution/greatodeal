@@ -482,8 +482,10 @@ test('AI call agent', async (t) => {
     assert.equal(made[0].website, 'https://northwind.example');
     assert.equal(made[0].require_site, true);
     assert.ok(made[0].brief.includes('Offer a free first assessment') && made[0].brief.includes('every call, chat and WhatsApp'));
-    const row = await one('SELECT k.mode, k.demo_state, c.do_not_call, c.stage FROM company_calls k JOIN companies c ON c.id = k.company_id WHERE k.id = $1', [r.id]);
-    assert.deepEqual([row.mode, row.demo_state, row.do_not_call, row.stage], ['demo', 'ready', true, 'emailed']);
+    const row = await one('SELECT k.mode, k.demo_state, c.do_not_call, c.stage, c.country_code FROM company_calls k JOIN companies c ON c.id = k.company_id WHERE k.id = $1', [r.id]);
+    assert.deepEqual([row.mode, row.demo_state, row.do_not_call, row.stage, row.country_code], ['demo', 'ready', true, 'emailed', 'us']);
+    const { countryCodeOf } = require('../callAgent');
+    assert.deepEqual([countryCodeOf('South Africa', '', ''), countryCodeOf('', 'https://cravf.co.za', ''), countryCodeOf('UK', '', ''), countryCodeOf('', '', 'a@b.com')], ['za', 'za', 'gb', '']);
     const email = await demoPreview(r.id);
     assert.ok(email.text.includes('Hi Lena,') && email.text.includes('We built an AI assistant for Northwind Clinics') && !email.text.includes('As promised on our call'));
     // a free email address and no website: made from the prompt alone

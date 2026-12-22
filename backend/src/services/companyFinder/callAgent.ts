@@ -1273,6 +1273,26 @@ export interface HandDemo { company: string; email: string; website?: string; co
  * phoned by itself), and the demo is made the usual way: every page of the website read, the calls, chat and
  * WhatsApp trained on it and on the prompt, then the email waits for the OK. Gives back the demo's id on Calls.
  */
+/** "South Africa", "za" or a .co.za website: the two-letter country code ('' when it cannot be told). */
+export function countryCodeOf(country: string, website: string, email: string): string {
+  const c = country.trim().toLowerCase();
+  if (/^[a-z]{2}$/.test(c)) return c === 'uk' ? 'gb' : c;
+  if (c) {
+    const names = new Intl.DisplayNames(['en'], { type: 'region' });
+    const alias: Record<string, string> = { usa: 'us', 'united states of america': 'us', america: 'us', uk: 'gb', england: 'gb', uae: 'ae', ksa: 'sa' };
+    if (alias[c]) return alias[c];
+    for (let a = 97; a <= 122; a++) {
+      for (let b = 97; b <= 122; b++) {
+        const code = String.fromCharCode(a, b);
+        try { if ((names.of(code.toUpperCase()) || '').toLowerCase() === c) return code; } catch { /* not a region */ }
+      }
+    }
+  }
+  const host = (domainKey(website) || email.split('@')[1] || '').toLowerCase();
+  const tld = host.split('.').pop() || '';
+  return /^[a-z]{2}$/.test(tld) && !['io', 'ai', 'co', 'me', 'tv', 'app'].includes(tld) ? (tld === 'uk' ? 'gb' : tld) : '';
+}
+
 export async function createHandDemo(input: HandDemo): Promise<{ id: number; note: string }> {
   const email = cleanEmail(String(input.email || ''));
   const company = String(input.company || '').trim().slice(0, 160);
@@ -1288,10 +1308,10 @@ export async function createHandDemo(input: HandDemo): Promise<{ id: number; not
   if (!companyId) companyId = (await db().query('SELECT id FROM companies WHERE lower(email) = $1 ORDER BY id LIMIT 1', [email])).rows[0]?.id ?? null;
   if (!companyId) {
     companyId = (await db().query(
-      `INSERT INTO companies (name, email, website, domain_key, business_type, town, country, stage, emailed_at, do_not_call, unsub_token)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, 'emailed', now(), true, $8) RETURNING id`,
+      `INSERT INTO companies (name, email, website, domain_key, business_type, town, country, country_code, stage, emailed_at, do_not_call, unsub_token)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, 'emailed', now(), true, $9) RETURNING id`,
       [company, email, website, key, String(input.kind || '').trim().slice(0, 60) || 'other', String(input.city || '').trim().slice(0, 80), String(input.country || '').trim().slice(0, 60),
-        crypto.randomBytes(16).toString('hex')]
+        countryCodeOf(String(input.country || ''), website, email), crypto.randomBytes(16).toString('hex')]
     )).rows[0].id;
   } else if (website) {
     await db().query(`UPDATE companies SET website = CASE WHEN website = '' THEN $2 ELSE website END WHERE id = $1`, [companyId, website]);
