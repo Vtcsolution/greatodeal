@@ -1,6 +1,6 @@
 import mongoose, { Schema, Document, Types } from 'mongoose';
 
-export type MailFolder = 'inbox' | 'sent' | 'spam' | 'trash';
+export type MailFolder = 'inbox' | 'sent' | 'spam' | 'trash' | 'bounced';
 
 export interface IMailMessage extends Document {
   folder: MailFolder;
@@ -20,7 +20,7 @@ export interface IMailMessage extends Document {
 }
 
 const MailMessageSchema = new Schema<IMailMessage>({
-  folder: { type: String, enum: ['inbox', 'sent', 'spam', 'trash'], required: true, index: true },
+  folder: { type: String, enum: ['inbox', 'sent', 'spam', 'trash', 'bounced'], required: true, index: true },
   uid: { type: Number },
   messageId: { type: String, index: true },
   inReplyTo: { type: String },

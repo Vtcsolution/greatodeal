@@ -32,6 +32,7 @@ export function toOutCompany(row: any): OutCompany {
     stage: row.stage === 'emailed' ? 'emailed' : 'to_send',
     putAside: !!row.put_aside,
     unsubscribed: !!row.unsubscribed,
+    bounced: !!row.bounced_at,
     unsubToken: row.unsub_token || '',
     signals: row.signals || null,
     result: row.result || 'waiting',
@@ -56,12 +57,12 @@ export const pgOutreachStore: OutreachStore = {
     const taken = kind === 'first'
       ? await db().query(
           `UPDATE companies SET send_state = 'sending', send_started_at = now(), updated_at = now()
-           WHERE id = $1 AND stage = 'to_send' AND send_state = 'queued' AND NOT unsubscribed AND NOT put_aside`,
+           WHERE id = $1 AND stage = 'to_send' AND send_state = 'queued' AND NOT unsubscribed AND NOT put_aside AND bounced_at IS NULL`,
           [Number(id)]
         )
       : await db().query(
           `UPDATE companies SET follow_up_state = 'sending', send_started_at = now(), updated_at = now()
-           WHERE id = $1 AND stage = 'emailed' AND follow_up_state = 'queued' AND NOT unsubscribed AND result = 'waiting'`,
+           WHERE id = $1 AND stage = 'emailed' AND follow_up_state = 'queued' AND NOT unsubscribed AND result = 'waiting' AND bounced_at IS NULL`,
           [Number(id)]
         );
     if (taken.rowCount !== 1) return false;
@@ -363,7 +364,7 @@ export async function takeAutopilotReady(limit: number): Promise<string[]> {
      WHERE id IN (
        SELECT c.id FROM companies c JOIN company_searches s ON s.id = c.search_id AND s.autopilot
        WHERE c.stage = 'to_send' AND c.send_state = 'none' AND c.auto_queued_at IS NULL AND c.site_status = 'read'
-         AND c.email <> '' AND NOT c.put_aside AND NOT c.unsubscribed
+         AND c.email <> '' AND NOT c.put_aside AND NOT c.unsubscribed AND c.bounced_at IS NULL
        ORDER BY c.id LIMIT $1
      )
      RETURNING id`,

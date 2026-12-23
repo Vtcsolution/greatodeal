@@ -4,13 +4,14 @@ import { useState, useEffect, useCallback } from 'react';
 import { mailboxApi } from '@/lib/api';
 import { useNotifications } from '@/context/NotificationContext';
 import type { MailMessage, MailFolder } from '@/types';
-import { Inbox, Send, ShieldAlert, Trash2, Search, ArrowLeft, RefreshCw, Eye, EyeOff, Globe } from 'lucide-react';
+import { Inbox, Send, ShieldAlert, Trash2, MailX, Search, ArrowLeft, RefreshCw, Eye, EyeOff, Globe } from 'lucide-react';
 
 const FOLDERS: { key: MailFolder; label: string; icon: typeof Inbox }[] = [
   { key: 'inbox', label: 'Inbox', icon: Inbox },
   { key: 'sent', label: 'Sent', icon: Send },
   { key: 'spam', label: 'Spam', icon: ShieldAlert },
   { key: 'trash', label: 'Trash', icon: Trash2 },
+  { key: 'bounced', label: 'Not delivered', icon: MailX },
 ];
 
 interface ReaderStatus {

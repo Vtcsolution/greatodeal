@@ -283,7 +283,7 @@ function textSearch(q: string, params: unknown[]): string {
 const TO_SEND_FILTERS: Record<string, string> = {
   all: 'AND NOT put_aside',
   has_email: `AND NOT put_aside AND email <> ''`,
-  ready: `AND NOT put_aside AND email <> '' AND NOT unsubscribed AND send_state = 'none' AND country_code NOT IN ('de', 'at')`,
+  ready: `AND NOT put_aside AND email <> '' AND NOT unsubscribed AND bounced_at IS NULL AND send_state = 'none' AND country_code NOT IN ('de', 'at')`,
   no_email: `AND NOT put_aside AND email = '' AND site_status <> 'pending'`,
   queued: `AND NOT put_aside AND send_state IN ('queued', 'sending')`,
   failed: `AND NOT put_aside AND send_state = 'failed'`,

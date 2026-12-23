@@ -18,7 +18,7 @@ export const DEFAULT_WHATSAPP = [
   'Would a short demo made for {company} be useful? Zia, Greatodeal (greatodeal.com)',
 ].join(' ');
 
-const READY = `AND NOT put_aside AND email <> '' AND NOT unsubscribed AND send_state = 'none' AND country_code NOT IN ('de', 'at')`;
+const READY = `AND NOT put_aside AND email <> '' AND NOT unsubscribed AND bounced_at IS NULL AND send_state = 'none' AND country_code NOT IN ('de', 'at')`;
 // An email address is a must: a company without one is kept out of the list.
 // Its row stays in the table, so the next search does not read its website again.
 const LISTED = `stage = 'to_send' AND email <> ''`;
@@ -151,7 +151,10 @@ export async function editCompanyRow(id: string, edit: CompanyEdit): Promise<str
   if (!edit.name) return 'The name cannot be empty.';
   const whatsapp = edit.whatsapp.replace(/[^\d]/g, '').slice(0, 20);
   const { rowCount } = await db().query(
-    `UPDATE companies SET name = $2, name_provisional = false, email = $3, phone = $4, whatsapp = $5, updated_at = now()
+    `UPDATE companies SET name = $2, name_provisional = false,
+       bounced_at = CASE WHEN lower(email) <> lower($3) THEN NULL ELSE bounced_at END,
+       bounce_reason = CASE WHEN lower(email) <> lower($3) THEN '' ELSE bounce_reason END,
+       email = $3, phone = $4, whatsapp = $5, updated_at = now()
      WHERE id = $1 AND stage = 'to_send' AND send_state IN ('none', 'failed')`,
     [Number(id), edit.name.slice(0, 200), email, edit.phone.slice(0, 40), whatsapp]
   );

@@ -2,7 +2,7 @@ import { Request, Response } from 'express';
 import MailMessage, { MailFolder } from '../models/MailMessage';
 import EmailLog from '../models/EmailLog';
 
-const FOLDERS: MailFolder[] = ['inbox', 'sent', 'spam', 'trash'];
+const FOLDERS: MailFolder[] = ['inbox', 'sent', 'spam', 'trash', 'bounced'];
 
 const normalizeMessageId = (id?: string | null): string => (id || '').replace(/[<>]/g, '').trim();
 

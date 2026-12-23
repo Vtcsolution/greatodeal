@@ -10,6 +10,7 @@ import { pgConfigured } from '../config/pg';
 import { markCompanyReplied } from './companyFinder/pgOutreach';
 import { looksAutomatic, draftDue, isAutomaticMail, replyIn } from './companyFinder/dealDesk';
 import { withoutQuote } from './companyFinder/mailThread';
+import { isBounce, isDelayOnly, isHardBounce, failedAddresses, markBounced, bounceReason } from './companyFinder/bounces';
 import { MailReaderStatus, plainMailError, shouldAlert, RECENT_REPLY_MS } from './mailReaderStatus';
 
 // On the very first poll ever for a folder, fetch this many of the most
@@ -129,16 +130,19 @@ const processFolder = async (client: ImapFlow, config: FolderConfig): Promise<vo
       const date = msg.envelope?.date || parsed?.date || new Date();
       const messageId = msg.envelope?.messageId || parsed?.messageId;
 
+      // "Mail Delivery System: Undelivered Mail Returned to Sender" is kept out of the Inbox
+      const bounce = (key === 'inbox' || key === 'spam') && isBounce(subject, fromAddr, fromName);
+
       // Avoid duplicate storage on re-runs
       if (messageId) {
-        const exists = await MailMessage.findOne({ messageId, folder: key });
+        const exists = await MailMessage.findOne({ messageId, folder: { $in: [key, 'bounced'] } });
         if (exists) continue;
       }
 
       const contact = fromAddr ? await Contact.findOne({ email: new RegExp(`^${fromAddr.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`, 'i') }) : null;
 
       const mailDoc = await MailMessage.create({
-        folder: key,
+        folder: bounce ? 'bounced' : key,
         uid: msg.uid,
         messageId,
         inReplyTo: msg.envelope?.inReplyTo,
@@ -153,6 +157,12 @@ const processFolder = async (client: ImapFlow, config: FolderConfig): Promise<vo
       });
       status.lastNew += 1;
       status.savedSinceStart += 1;
+
+      if (bounce) {
+        // the address it names does not take email: no more emails or follow-ups to it; no bell
+        await handleBounce(subject, parsed?.text || htmlToText(parsed?.html), date instanceof Date ? date : new Date(date));
+        continue;
+      }
 
       // "Find companies": a reply from a company we emailed marks it as replied.
       // A reply that fell into Junk counts too.
@@ -230,6 +240,48 @@ const processFolder = async (client: ImapFlow, config: FolderConfig): Promise<vo
   await MailboxState.updateOne({ folder: key }, { $set: { lastUid } }, { upsert: true });
 };
 
+const htmlToText = (html: unknown): string => String(html || '').replace(/<style[\s\S]*?<\/style>/gi, '').replace(/<br\s*\/?>|<\/p>|<\/div>/gi, '\n').replace(/<[^>]+>/g, '');
+
+/** Our own addresses and domains: never taken for a failed address. */
+const OWN = (): string[] => {
+  const mine = [IMAP_USER, process.env.EMAIL_USER, process.env.EMAIL_FROM].map((a) => String(a || '').toLowerCase()).filter((a) => a.includes('@'));
+  return [...mine, ...mine.map((a) => `@${a.split('@')[1]}`), '@greatodeal.com', '@greatodeal.tech'];
+};
+
+/** A bounce: the company with the address it names is marked, so it is not emailed again. */
+async function handleBounce(subject: string, text: string, when: Date): Promise<number> {
+  if (!pgConfigured() || isDelayOnly(subject, text) || !isHardBounce(subject, text)) return 0;
+  const marked = await markBounced(failedAddresses(text, OWN()), when, bounceReason(text)).catch((err) => {
+    console.error('Bounce check error:', err?.message || err);
+    return [];
+  });
+  return marked.length;
+}
+
+let swept = false;
+/** Once per server run: delivery notices saved in the Inbox before this existed go to "Not delivered". */
+async function sweepOldBounces(): Promise<void> {
+  if (swept) return;
+  swept = true;
+  const rows = await MailMessage.find({
+    folder: { $in: ['inbox', 'spam'] },
+    $or: [
+      { from: /^(mailer-?daemon|postmaster|mail-?delivery|bounces?)([+@.]|$)/i },
+      { fromName: /^(mail delivery|mailer-?daemon|postmaster)/i },
+      { subject: /(undeliver|delivery status notification|mail delivery|returned (mail|to sender)|delivery (has )?failed|failure notice|could not be delivered|wasn'?t delivered|not delivered)/i },
+    ],
+  }).limit(3000);
+  let moved = 0;
+  for (const m of rows) {
+    if (!isBounce(m.subject, m.from, m.fromName || '')) continue;
+    await handleBounce(m.subject, m.textBody || htmlToText(m.htmlBody), m.date || new Date());
+    m.folder = 'bounced';
+    await m.save();
+    moved += 1;
+  }
+  if (moved) console.log(`Moved ${moved} delivery notices out of the Inbox`);
+}
+
 /** Tells the team on the bell (and WhatsApp) when reading stops, and when it works again. */
 async function tellAboutReading(ok: boolean): Promise<void> {
   if (ok) {
@@ -300,7 +352,7 @@ export const pollMailbox = async (): Promise<void> => {
   polling = true;
   status.lastTryAt = new Date().toISOString();
   status.lastNew = 0;
-  current = runCheck().finally(() => {
+  current = runCheck().then(() => sweepOldBounces().catch((err) => console.error('Bounce sweep error:', err?.message || err))).finally(() => {
     polling = false;
     current = null;
   });

@@ -28,6 +28,8 @@ export interface OutCompany {
   stage: 'to_send' | 'emailed';
   putAside: boolean;
   unsubscribed: boolean;
+  /** The address bounced ("user unknown"): no more emails to it. */
+  bounced?: boolean;
   unsubToken: string;
   signals: Signals | null;
   result: Result;
@@ -90,6 +92,7 @@ export function whyNotEmail(c: OutCompany, kind: EmailKind): string {
   if (c.unsubscribed) return 'Unsubscribed. This company is never emailed again.';
   if (isNoColdEmailCountry(c)) return 'Companies in Germany and Austria are never cold-emailed.';
   if (!c.email) return 'No email address.';
+  if (c.bounced) return 'This email address bounced: it does not take email. Find another address first.';
   if (kind === 'first') {
     if (c.stage !== 'to_send') return 'Already emailed. A company gets one first email, ever.';
     if (c.putAside) return 'Put aside.';

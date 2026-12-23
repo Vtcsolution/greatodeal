@@ -656,6 +656,14 @@ const MIGRATIONS: Array<{ id: string; statements: string[] }> = [
     id: '019_call_resume',
     statements: [`ALTER TABLE call_settings ADD COLUMN resume_at TIMESTAMPTZ`],
   },
+  {
+    // an address that bounced ("user unknown"): no more emails or follow-ups to it
+    id: '020_bounces',
+    statements: [
+      `ALTER TABLE companies ADD COLUMN bounced_at TIMESTAMPTZ`,
+      `ALTER TABLE companies ADD COLUMN bounce_reason TEXT NOT NULL DEFAULT ''`,
+    ],
+  },
 ];
 
 let ready: Promise<void> | null = null;

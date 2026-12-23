@@ -232,7 +232,7 @@ export interface FollowUpTemplate {
   active: boolean;
 }
 
-export type MailFolder = 'inbox' | 'sent' | 'spam' | 'trash';
+export type MailFolder = 'inbox' | 'sent' | 'spam' | 'trash' | 'bounced';
 
 export interface MailMessage {
   _id: string;
