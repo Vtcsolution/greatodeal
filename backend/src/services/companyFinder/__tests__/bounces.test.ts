@@ -47,6 +47,10 @@ test('the address that failed is found, never ours', () => {
   assert.match(bounceReason(MAILCHANNELS), /550|User unknown/);
 });
 
+test('a notice that gave up for another reason (mail server down) still counts', () => {
+  assert.equal(isHardBounce('Undelivered Mail Returned to Sender', '<info@down.example>: connect to mx.down.example[1.2.3.4]:25: Connection timed out'), true);
+});
+
 test('a "still trying" notice marks nothing', () => {
   assert.equal(isDelayOnly('Delivery Status Notification (Delay)', DELAY), true);
   assert.equal(isDelayOnly('Delivery Status Notification (Failure)', GMAIL), false);

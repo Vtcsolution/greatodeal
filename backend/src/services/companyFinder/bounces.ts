@@ -21,11 +21,14 @@ export function isBounce(subject: string, from: string, fromName = ''): boolean 
 const DELAY = /(delay(ed)?|will (be )?retr(y|ied)|still trying|temporar(y|ily)|not yet been delivered|warning:)/i;
 const HARD = /(\b5\.\d{1,3}\.\d{1,3}\b|\b55[0-4]\b|user unknown|unknown user|no such (user|mailbox|recipient)|does not exist|doesn'?t exist|address rejected|recipient rejected|invalid (recipient|address|mailbox)|mailbox (unavailable|not found|disabled)|account (is )?(disabled|inactive|suspended)|address couldn'?t be found|couldn'?t be found|address not found|host or domain name not found|domain (not found|does not exist)|unrouteable|unroutable|no mx|name or service not known|permanent(ly)? (error|failure))/i;
 
+const FINAL_SUBJECT = /(returned to sender|undeliverable|delivery status notification \(failure\)|mail delivery failed|delivery (has )?failed|failure notice)/i;
+
 /** True when the notice says the address is wrong for good (not only delayed). */
 export function isHardBounce(subject: string, text: string): boolean {
   const all = `${subject}\n${text}`;
   if (HARD.test(all)) return true;
-  return false;
+  // a notice that says it gave up ("returned to sender", "failure") is final, whatever the reason
+  return FINAL_SUBJECT.test(subject) && !isDelayOnly(subject, text);
 }
 
 /** True when it is only a "still trying" notice. */

@@ -15,6 +15,7 @@ export interface IMailMessage extends Document {
   htmlBody?: string;
   date: Date;
   read: boolean;
+  bounceDone?: boolean; // a delivery notice whose failed address was already marked
   contactId?: Types.ObjectId;
   createdAt: Date;
 }
@@ -28,6 +29,7 @@ const MailMessageSchema = new Schema<IMailMessage>({
   fromName: { type: String },
   to: { type: String },
   subject: { type: String, default: '(no subject)' },
+  bounceDone: { type: Boolean },
   textBody: { type: String },
   htmlBody: { type: String },
   date: { type: Date, default: Date.now },

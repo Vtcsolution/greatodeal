@@ -161,6 +161,7 @@ const processFolder = async (client: ImapFlow, config: FolderConfig): Promise<vo
       if (bounce) {
         // the address it names does not take email: no more emails or follow-ups to it; no bell
         await handleBounce(subject, parsed?.text || htmlToText(parsed?.html), date instanceof Date ? date : new Date(date));
+        await MailMessage.updateOne({ _id: mailDoc._id }, { $set: { bounceDone: true } });
         continue;
       }
 
@@ -261,21 +262,27 @@ async function handleBounce(subject: string, text: string, when: Date): Promise<
 /** After every check: delivery notices still in the Inbox (saved before this existed) go to "Not delivered". */
 async function sweepOldBounces(): Promise<void> {
   const rows = await MailMessage.find({
+    $or: [
+      // moved to "Not delivered" by hand, before their addresses were marked
+      { folder: 'bounced', bounceDone: { $ne: true } },
+      {
     folder: { $in: ['inbox', 'spam'] },
     $or: [
       { from: /^(mailer-?daemon|postmaster|mail-?delivery|bounces?)([+@.]|$)/i },
       { fromName: /^(mail delivery|mailer-?daemon|postmaster)/i },
       { subject: /(undeliver|delivery status notification|mail delivery|returned (mail|to sender)|delivery (has )?failed|failure notice|could not be delivered|wasn'?t delivered|not delivered)/i },
     ],
-  }).select('_id subject from fromName textBody htmlBody date').limit(3000).lean();
+      },
+    ],
+  }).select('_id folder subject from fromName textBody htmlBody date').limit(3000).lean();
   let moved = 0;
   let error = '';
   for (const m of rows as any[]) {
     try {
-      if (!isBounce(m.subject || '', m.from || '', m.fromName || '')) continue;
+      if (m.folder !== 'bounced' && !isBounce(m.subject || '', m.from || '', m.fromName || '')) continue;
       await handleBounce(m.subject || '', m.textBody || htmlToText(m.htmlBody), m.date ? new Date(m.date) : new Date());
-      await MailMessage.updateOne({ _id: m._id }, { $set: { folder: 'bounced' } }, { runValidators: false });
-      moved += 1;
+      await MailMessage.updateOne({ _id: m._id }, { $set: { folder: 'bounced', bounceDone: true } }, { runValidators: false });
+      if (m.folder !== 'bounced') moved += 1;
     } catch (err) {
       error = ((err as Error)?.message || String(err)).slice(0, 200);
     }
