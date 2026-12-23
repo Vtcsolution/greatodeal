@@ -8,6 +8,15 @@ import { cleanEmail, isFreeMailDomain } from './emailPicker';
 import { inBestWindow, nextBestTime, nextWorkTime } from './bestTime';
 import { timeZoneFor } from './country';
 import { e164 } from './callAgent';
+import { cleanPlans, DEFAULT_PLANS, Plans, salesGuide } from './salesPlaybook';
+
+const safeJson = (t: string) => {
+  try {
+    return JSON.parse(t);
+  } catch {
+    return {};
+  }
+};
 import { companyShared, findContacts } from './contactShare';
 import { DEFAULT_OUR_WHATSAPP } from '../../utils/whatsappLine';
 
@@ -25,10 +34,10 @@ const INTENTS: Intent[] = ['interested', 'question', 'price', 'meeting', 'start'
 const AUTO_INTENTS = new Set<Intent>(['interested', 'question', 'price', 'meeting', 'start', 'other']);
 const MAX_DRAFT_TRIES = 3;
 
-export interface DealSettings { autoSend: boolean; replyNow: boolean; delayMin: number; bookingLink: string; whatsapp: string; offer: string; signer: string; nudges: number; nudgeDays: number }
+export interface DealSettings { autoSend: boolean; replyNow: boolean; delayMin: number; bookingLink: string; whatsapp: string; offer: string; signer: string; nudges: number; nudgeDays: number; plans: Plans }
 
 const COLUMNS: Record<keyof DealSettings, string> = {
-  autoSend: 'auto_send', replyNow: 'reply_now', delayMin: 'delay_min', bookingLink: 'booking_link', whatsapp: 'whatsapp', offer: 'offer', signer: 'signer', nudges: 'nudges', nudgeDays: 'nudge_days',
+  autoSend: 'auto_send', replyNow: 'reply_now', delayMin: 'delay_min', bookingLink: 'booking_link', whatsapp: 'whatsapp', offer: 'offer', signer: 'signer', nudges: 'nudges', nudgeDays: 'nudge_days', plans: 'plans',
 };
 
 export async function getDealSettings(): Promise<DealSettings> {
@@ -36,6 +45,7 @@ export async function getDealSettings(): Promise<DealSettings> {
   return {
     autoSend: r.auto_send !== false, replyNow: r.reply_now !== false, delayMin: Number(r.delay_min ?? 5), bookingLink: r.booking_link || '', whatsapp: r.whatsapp || '',
     offer: r.offer || '', signer: r.signer || 'Zia Shafique', nudges: Number(r.nudges ?? 2), nudgeDays: Number(r.nudge_days ?? 2),
+    plans: cleanPlans(typeof r.plans === 'string' ? safeJson(r.plans) : r.plans),
   };
 }
 
@@ -50,9 +60,10 @@ export async function saveDealSettings(patch: Partial<DealSettings>): Promise<De
   if (patch.signer !== undefined) clean.signer = String(patch.signer).trim().slice(0, 80) || 'Zia Shafique';
   if (patch.nudges !== undefined) clean.nudges = Math.max(0, Math.min(10, Math.round(Number(patch.nudges) || 0)));
   if (patch.nudgeDays !== undefined) clean.nudgeDays = Math.max(1, Math.min(30, Math.round(Number(patch.nudgeDays) || 1)));
+  if (patch.plans !== undefined) clean.plans = cleanPlans(patch.plans);
   const keys = Object.keys(clean) as Array<keyof DealSettings>;
   if (keys.length) {
-    await db().query(`UPDATE deal_settings SET ${keys.map((k, i) => `${COLUMNS[k]} = $${i + 1}`).join(', ')} WHERE id = 1`, keys.map((k) => clean[k]));
+    await db().query(`UPDATE deal_settings SET ${keys.map((k, i) => `${COLUMNS[k]} = $${i + 1}`).join(', ')} WHERE id = 1`, keys.map((k) => (k === 'plans' ? JSON.stringify(clean[k]) : clean[k])));
   }
   return getDealSettings();
 }
@@ -177,13 +188,14 @@ export function dealPrompt(input: DraftInput): { system: string; user: string } 
     `You write as ${s.signer} from Greatodeal to a business we contacted. Your goal is to win the deal: move them one clear step closer (a short call, trying their demo, or saying yes to start).`,
     'Rules:',
     '- Answer exactly what they asked first, in plain friendly words, like a real person. No buzzwords, no exclamation marks, no emoji.',
-    '- Keep it short: 40 to 120 words. Use a short list only if they asked for details.',
+    '- Keep it short: 40 to 120 words (up to 180 when they ask about plans and prices). Use a short list only if they asked for details or prices.',
     phone ? `- Our phone and WhatsApp number: ${phone} (https://wa.me/${s.whatsapp}). Always put it in the email, on its own line, so they can reach us at once.` : '',
     '- Give them what they asked for, now, in this email: the details, our phone number, our WhatsApp, a call. Read the notes from our phone call too: if they asked there for our number or for details, this email gives it. Never answer "we will send it later" when you can give it now.',
     '- Greet a person by name only when that person wrote the email or is the one we spoke to and the email goes to them. If the call notes name someone else to contact (a manager, another branch), do not greet the email with that name; say we will reach that person, and ask for their direct number or email.',
     `- End with ONE clear next step and an easy way to take it: ${step}.`,
     input.demoUrl ? `- They have their own demo: ${input.demoUrl} . Invite them to try it if it fits.` : '- They have no demo link yet. Do not invent one.',
-    s.offer ? `- About price or offers, use only these facts: "${s.offer}".` : '- Never name a price. If they ask, say it depends on what they need and offer the short call to give an exact quote.',
+    s.offer ? `- Extra facts about our offer, from the admin: "${s.offer}".` : '',
+    '- When they ask about price, plans, what is included, how it works, what we need from them or maintenance, answer from PLANS AND PRICES below, now, in this email. When it fits, ask one question about where their customers come from, to suggest the right plan.',
     input.pilotLine || '',
     '- Never invent facts, features, clients, discounts or deadlines. Never promise anything not written here.',
     `- If they suggest a time for a call or a meeting, accept it warmly, say ${s.signer} will call them then, ask for the best number if we do not have it, and give our WhatsApp in case the time changes.`,
@@ -192,6 +204,9 @@ export function dealPrompt(input: DraftInput): { system: string; user: string } 
     input.kind === 'nudge'
       ? `This is nudge number ${input.nudgeNumber}: they went quiet after our last email. Write a short friendly nudge (30 to 80 words) that adds one new reason or one simple question and makes replying easy. If they have a demo, ask whether they had a chance to try it. Never guilt them. Use intent "other".`
       : 'Read their last email and decide the intent.',
+    '',
+    salesGuide(s.plans || DEFAULT_PLANS, 'email'),
+    '',
     'Return only JSON: {"intent": "interested" | "question" | "price" | "meeting" | "start" | "not_interested" | "unsubscribe" | "auto_reply" | "other", "summary": "what they said, at most 15 words", "subject": "the email subject", "body": "the email", "whatsapp": "one or two sentences to send them on WhatsApp for the same next step"}.',
     'Intent: interested = they want to know more or want to start; question = they ask something; price = they ask what it costs; meeting = they propose or ask for a call or meeting time; start = they say yes to going live, to the free pilot, or to starting or buying; not_interested = they say no or not now; unsubscribe = they ask us to stop emailing; auto_reply = an automatic message (out of office, ticket received); other = anything else.',
   ].filter(Boolean).join('\n');

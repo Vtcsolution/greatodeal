@@ -105,7 +105,8 @@ test('deal desk', async (t) => {
     assert.equal((await one('SELECT result FROM companies WHERE id = $1', [brightId])).result, 'replied');
     // the AI sees their words and the rules about price
     assert.match(aiCalls[aiCalls.length - 1].user, /Dentally/);
-    assert.match(aiCalls[aiCalls.length - 1].system, /Never name a price/);
+    assert.match(aiCalls[aiCalls.length - 1].system, /PLANS AND PRICES/);
+    assert.match(aiCalls[aiCalls.length - 1].system, /Starter: \$299 once to set up, then \$79 a month/);
     // the same email read again does not make a second answer
     await replyIn({ from: 'anna@brightsmile.example', subject: 'Re: Bright Smile: enquiries', text: 'Does it work with Dentally?', at: TUESDAY, messageId: 'm1@brightsmile.example' });
     assert.equal(Number((await one('SELECT count(*) AS n FROM deal_answers WHERE company_id = $1', [brightId])).n), 1);

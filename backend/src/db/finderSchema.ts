@@ -642,6 +642,15 @@ const MIGRATIONS: Array<{ id: string; statements: string[] }> = [
       `CREATE INDEX companies_contact_ix ON companies (contact_shared_at) WHERE contact_shared_at IS NOT NULL`,
     ],
   },
+  {
+    // plan prices Sara and the answers quote; on a call, the quickest way to reach them and where their customers come from
+    id: '018_plans',
+    statements: [
+      `ALTER TABLE deal_settings ADD COLUMN plans JSONB NOT NULL DEFAULT '{}'::jsonb`,
+      `ALTER TABLE company_calls ADD COLUMN best_contact TEXT NOT NULL DEFAULT ''`,
+      `ALTER TABLE company_calls ADD COLUMN lead_source TEXT NOT NULL DEFAULT ''`,
+    ],
+  },
 ];
 
 let ready: Promise<void> | null = null;

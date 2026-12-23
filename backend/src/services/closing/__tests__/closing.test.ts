@@ -133,7 +133,7 @@ test('closing by itself', async (t) => {
     const numbers = mails.find((m) => /what it did in 5 days/.test(m.subject) && m.to === 'owner@bright.example')!;
     assert.match(numbers.body, /12 calls \(31 minutes\)/);
     assert.match(numbers.body, /9 new leads/);
-    assert.match(numbers.body, /Starter, 499 AED a month/);
+    assert.match(numbers.body, /Starter, \$299 once to set up, then \$79 a month/);
     assert.match(numbers.body, /https:\/\/pay\.example\/growth/);
     assert.equal(await pilotEmails(at(5.2)), 0); // sent once
     assert.equal(await pilotEmails(new Date('2026-12-29T08:00:00Z')), 2);
@@ -157,11 +157,11 @@ test('closing by itself', async (t) => {
   });
 
   await t.test('a payment wins the deal, switches on the plan its price matches, and renews a month at a time', async () => {
-    const pay = readPayment({ id: 'evt_1', type: 'checkout.session.completed', data: { object: { id: 'cs_1', payment_status: 'paid', amount_total: 99900, currency: 'aed', customer_details: { email: 'Owner@Bright.example' } } } })!;
+    const pay = readPayment({ id: 'evt_1', type: 'checkout.session.completed', data: { object: { id: 'cs_1', payment_status: 'paid', amount_total: 63800, currency: 'aed', customer_details: { email: 'Owner@Bright.example' } } } })!;
     const r = await recordPayment(pay, null, at(6));
     assert.equal(r.state, 'won');
     const d = await one(`SELECT *, to_char(paid_until, 'YYYY-MM-DD') AS until, paid_total::float AS total FROM deals WHERE demo_id = 41`);
-    assert.deepEqual([d.stage, d.plan, d.until, d.total, d.currency], ['won', 'growth', '2027-01-28', 999, 'AED']);
+    assert.deepEqual([d.stage, d.plan, d.until, d.total, d.currency], ['won', 'growth', '2027-01-28', 638, 'AED']);
     assert.deepEqual(crmCalls.filter((c) => c.path === '/companies/41/plan').at(-1)?.body, { plan: 'growth', days: 30, extend: true });
     assert.equal((await one(`SELECT result FROM companies WHERE id = $1`, [co])).result, 'won');
     assert.match(mails.at(-1)!.subject, /Welcome to Greatodeal/);
@@ -169,7 +169,7 @@ test('closing by itself', async (t) => {
     assert.equal((await recordPayment(pay, null, at(6))).state, 'seen'); // the same notice twice
     const next = await recordPayment({ ...pay, ref: 'stripe:inv_2' }, null, at(36));
     assert.equal(next.state, 'renewed');
-    assert.equal((await one(`SELECT paid_total::float AS t FROM deals WHERE demo_id = 41`)).t, 1998);
+    assert.equal((await one(`SELECT paid_total::float AS t FROM deals WHERE demo_id = 41`)).t, 1276);
     assert.equal(mails.at(-1)!.subject, 'Payment received, thank you');
   });
 
@@ -178,7 +178,7 @@ test('closing by itself', async (t) => {
     assert.equal(r.state, 'unmatched');
     assert.ok(told.includes('Payment with no deal'));
     const li = await one(`SELECT id FROM deals WHERE demo_id = 42`);
-    const m = await markPaid(li.id, { amount: 1999, currency: 'aed' }, at(7));
+    const m = await markPaid(li.id, { amount: 998, currency: 'aed' }, at(7));
     assert.equal(m.state, 'won');
     assert.equal((await one(`SELECT plan FROM deals WHERE id = $1`, [li.id])).plan, 'pro');
     assert.equal((await one(`SELECT stage FROM li_chats WHERE chat_id = 'li-1'`)).stage, 'won');

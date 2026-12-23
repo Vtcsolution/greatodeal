@@ -111,14 +111,19 @@ test('AI call agent', async (t) => {
     assert.equal(s.voiceId, 'voice_f');
     assert.ok(sent.some((x) => x.path === '/update-phone-number/+19386669504' && x.body.inbound_agent_id === 'agent_new'));
     const made = sent.find((x) => x.path === '/create-retell-llm')!.body;
+    const agent0 = () => sent.find((x) => x.path === '/create-agent')!.body;
     assert.ok(!/\bAI\b/.test(made.begin_message), 'the first words do not mention AI');
     assert.ok(made.begin_message.includes('from Great O Deal'), 'the name is said as three clear words');
     assert.ok(!made.general_prompt.includes('Greatodeal') && made.general_prompt.includes('Never say what their website HAS'));
     assert.ok(made.general_prompt.includes('never say you are a human'));
     assert.ok(made.general_prompt.includes('NEVER end the call on the first'));
-    assert.ok(made.general_prompt.includes('Never give a price'));
+    // Sara knows the plans and their prices, and asks the quickest way to reach them
+    assert.ok(made.general_prompt.includes('PLANS AND PRICES') && made.general_prompt.includes('$79 a month') && made.general_prompt.includes('Never give a discount'));
+    assert.ok(made.general_prompt.includes('quickest way to reach them'));
+    assert.ok(!/\{\{[^}]*\$/.test(made.general_prompt), 'no broken placeholders');
+    assert.ok(agent0().voicemail_option?.action?.type === 'hangup', 'an answering machine is hung up on');
     assert.ok(prompt().includes('WHEN THEY PUSH BACK') && prompt().includes('WHAT TO RECOMMEND') && prompt().includes('WHAT AI AUTOMATION IS'));
-    const agent = sent.find((x) => x.path === '/create-agent')!.body;
+    const agent = agent0();
     assert.ok(agent.webhook_url.endsWith('/api/calls/hook'));
     assert.equal(agent.voice_speed, 0.9);
     await db.query('DELETE FROM companies');

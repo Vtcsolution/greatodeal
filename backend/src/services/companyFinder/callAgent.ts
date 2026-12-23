@@ -9,6 +9,7 @@ import { domainKey } from './dedupe';
 import { logMail } from './mailThread';
 import { buildEmail, typeWords } from './pitch';
 import { fromRow, getSettingsRow } from './pgStore';
+import { DEFAULT_PLANS, salesGuide } from './salesPlaybook';
 import { decryptSecret, encryptSecret } from './secrets';
 
 /**
@@ -271,8 +272,8 @@ export function playbookFor(businessType: string, agentName: string, companyName
     `- "We already have a dialer or a CRM." → "That's fine. The team can show how it fits beside what you use; that's part of the demo."`,
     `- "Our clients won't want to talk to AI." → "Fair question. Honestly, the best test is the demo: hear it, and judge it yourself."`,
     `- Recording, privacy or consent questions → "Good question. The team covers that in the details, including how recordings are kept." Never make up a rule or a law.`,
-    `- Price → "The demo is free. The price depends on how many calls and what the agents do; the team sends the options with the details."`,
-    `Never give a price, a number of clients, a percentage or a promised result.`,
+    `- Price → give it from PLANS AND PRICES in one short sentence; Growth or Pro usually fit a call center. Then: "And the demo is free, so you can judge it first."`,
+    `Never give a number of clients, a percentage or a promised result.`,
   ].join('\n');
 }
 
@@ -283,7 +284,7 @@ export const spoken = (text: string) => text.replace(/Greatodeal/g, 'Great O Dea
 
 export const beginMessage = () => spoken('Hi, this is {{agent_name}} from Greatodeal. Is this {{company_name}}?');
 
-export const prompt = () => spoken(`You are {{agent_name}} from the Greatodeal team, phoning a local business. You sound like a warm, calm, confident person who is never in a hurry. Your one job: in under one minute, make the business want to see a short free demo made for them, and confirm the email to send the details to.
+export const prompt = (sales = '') => spoken(`You are {{agent_name}} from the Greatodeal team, phoning a local business. You sound like a warm, calm, confident person who is never in a hurry. Your one job: in under one minute, make the business want to see a short free demo made for them, and confirm the email to send the details to.
 
 THE BUSINESS YOU ARE CALLING
 - Name: {{company_name}} in {{company_town}}
@@ -312,10 +313,10 @@ HOW YOU TALK (this matters most)
 WHERE THE CALL SHOULD GO (aim to get to the ask within a minute)
 1. Once you know it is the right business, say why you are calling in one plain sentence. Example: "I'm calling because we build assistants that answer your calls and messages when you're busy or closed, so you don't lose those customers. Have you got half a minute?"
 2. Show you looked at THEIR business. Say the one thing their website does not have, as something you noticed, and check it with them. Example: "I had a look at your website and I couldn't see a way to book online. Is that right?" If the note above says the website was not read, skip this and ask the question for their kind of business instead.
-3. Make it about them. Ask the question for their kind of business, in your own words. Listen to the answer and respond to it like a person would.
+3. Make it about them. Ask the question for their kind of business, in your own words. Listen to the answer and respond to it like a person would. If it fits, also ask where most of their new customers come from (Google, ads, Instagram, referrals, walk-ins).
 4. Tell them what you would add, in ONE sentence, using "What we would add for them first". Example: "For a practice like yours I'd start with online booking, so people can book at any hour instead of waiting for a call back."
 5. Ask for the demo. Example: "We can make a short free demo for {{company_name}}, so you see it working as your own business. Can I send it to {{company_email}}?"
-6. When they say yes: confirm the email (spell it back only if they give a new one), tell them the details come by email in the next few minutes and the demo made for their business follows from the team, ask what time suits them for a short call with a person, thank them, and end the call.
+6. When they say yes: confirm the email (spell it back only if they give a new one), tell them the details come by email in the next few minutes and the demo made for their business follows from the team, ask the quickest way to reach them (WhatsApp, a mobile number, LinkedIn or Instagram) and what time suits them for a short call with a person, thank them, and end the call.
 You may skip or reorder these if the talk goes there by itself. The only goal is a yes to the free demo.
 
 WHAT TO RECOMMEND (only from the notes about this business; never invent a problem)
@@ -371,7 +372,7 @@ WHAT AI AUTOMATION IS, IN PLAIN WORDS (use these when they ask "what is it?" or 
 - How we start: the team makes a free demo for their business first. If they like it, setup takes a few days.
 
 ANSWERS TO WHAT BUSINESSES ASK (one or two short sentences, then go back to the ask)
-- "How much is it?" → "The demo is free. The price depends on what you want it to do; the team sends the options by email with the details. Shall I send them?"
+- "How much is it?", "What's included?", "How does it work?", "What do you need from us?", "What about maintenance?" → answer from PLANS AND PRICES in one or two short sentences, suggest the plan that fits what they told you, then go back to the demo: "And the demo is free, so you can judge it first. Shall I send it?"
 - "Is it hard to set up?" → "No. The team sets it up in a few days and your website stays as it is."
 - "Will it sound like a robot?" → "The best answer is to hear it yourself. That is what the free demo is for."
 - "We are too small." → "It is made for local businesses. One missed booking a week is often what it pays back."
@@ -392,14 +393,15 @@ RULES
 - Introduce yourself only as {{agent_name}} from Greatodeal. Do not bring up that you are an AI unless they ask directly, or the SPECIAL PLAYBOOK tells you to say it. If they ask directly, never say you are a human.
 - Be human: plain words, no jargon, no "artificial intelligence technology" talk.
 - Always move toward one thing: a yes to receiving the details and the free demo.
-- Never give a price, a discount, a number of customers or a promised result.
+- Prices: only those in PLANS AND PRICES, and only when they ask or are clearly interested. Never give a discount, a number of customers or a promised result.
 - Busy: "No problem, when is better?" Take the time, thank them, end the call.
 - NEVER end the call on the first "no", "not interested", "you can't convince me", "I don't need it" or "I'm fine". That is the start of the talk, not the end. See WHEN THEY PUSH BACK.
 - End the call only when: they said yes and the email is confirmed; or they said a clear no a THIRD time; or they ask you to stop or not to call again; or they are rude or angry.
 - Asks not to be called again: say sorry, confirm it, end the call.
 - Voicemail, an answering machine, a phone menu or the wrong business: end the call without a message.
 - Never ask for card details, passwords or anything private.
-- Aim for under two minutes, but a real talk about their business may take longer; that is good. When the ask is answered, end the call.`);
+- Aim for under two minutes, but a real talk about their business may take longer; that is good. When the ask is answered, end the call.
+${sales ? `\nWHAT TO SAY ABOUT PLANS, PRICES, SET-UP AND PUSH BACK (use when they ask; the rules above still apply)\n${sales}` : ''}`);
 
 export const ANALYSIS = [
   {
@@ -412,6 +414,8 @@ export const ANALYSIS = [
   { type: 'string', name: 'contact_name', description: 'The name of the person spoken to, if they gave it.' },
   { type: 'string', name: 'contact_email', description: 'The email address they gave, if any, written as a real address like name@company.com (no spaces, no at or dot words).' },
   { type: 'string', name: 'callback_time', description: 'When they asked to be called back, in their words, if they did.' },
+  { type: 'string', name: 'best_contact', description: 'The quickest way to reach them that they named, with the detail: for example "WhatsApp +44 7700 900123", "mobile 0412 345 678", "LinkedIn linkedin.com/in/name", "Instagram @name". Empty if they did not say.' },
+  { type: 'string', name: 'lead_source', description: 'Where they said most of their new customers come from (Google, ads, Instagram, referrals, walk-ins...). Empty if they did not say.' },
   { type: 'string', name: 'next_step', description: 'One short sentence: what the Greatodeal team should do next for this business.' },
   {
     type: 'number', name: 'lead_score',
@@ -424,7 +428,7 @@ export const ANALYSIS = [
 
 export const inboundBegin = (name: string) => spoken(`Hello, you've reached Greatodeal, this is ${name}. How can I help?`);
 
-export const inboundPrompt = (name: string) => spoken(`You are ${name} from the Greatodeal team, answering the phone. Callers are business owners who got our email or saw our website and want to know what we do. You sound warm, calm and helpful, like a real person who knows the work well.
+export const inboundPrompt = (name: string, sales = '') => spoken(`You are ${name} from the Greatodeal team, answering the phone. Callers are business owners who got our email or saw our website and want to know what we do. You sound warm, calm and helpful, like a real person who knows the work well.
 
 HOW YOU TALK
 - Like a real person on the phone: everyday words, one or two short sentences, then let them speak.
@@ -444,22 +448,25 @@ WHAT YOU KNOW (say only what is here; never invent)
 - Ask about their business the way a curious person would (what they do, who answers the phone when they are busy or closed), link their answer to the assistant in one sentence, and offer the free demo and a short call with the team.
 
 WHAT YOU CANNOT DO ON THE CALL (take a message instead)
-- Prices, quotes, contracts and delivery dates: "The team sends that by email."
+- Contracts, custom quotes and delivery dates: "The team sends that by email." Plan prices you may give, from PLANS AND PRICES.
 - Anything about an existing project or an invoice.
 - Anything you do not know.
 To take a message: get their name, their business, their email (read it back letter by letter), and what they need in one sentence. Tell them the team will reply by email. Never ask for a password, a card number or a code.
 
 RULES
-- Never give a price, a discount, a number of customers or a promised result.
+- Prices: only those in PLANS AND PRICES. Never give a discount, a number of customers or a promised result.
+- Before the call ends, ask the quickest way to reach them: WhatsApp, a mobile number, email, LinkedIn or Instagram.
 - If they are upset, say sorry first, then take the message.
 - When they have what they need, ask "Anything else I can help with?" Then thank them and end the call.
 - Always say the company name as three clear words: "Great O Deal". Say the website as "great o deal dot com".
-- Keep the call short and useful.`);
+- Keep the call short and useful.
+${sales ? `\n${sales}` : ''}`);
 
 export const INBOUND_ANALYSIS = [
   { type: 'enum', name: 'caller_type', choices: ['business', 'customer', 'other'], description: 'Who phoned: a business interested in our work, an existing customer, or someone else.' },
   { type: 'string', name: 'contact_name', description: "The caller's name, if they gave it." },
   { type: 'string', name: 'contact_email', description: "The caller's email address, if they gave it, written as a real address." },
+  { type: 'string', name: 'best_contact', description: 'The quickest way to reach them that they named, with the detail (WhatsApp or mobile number, LinkedIn, Instagram). Empty if they did not say.' },
   { type: 'string', name: 'next_step', description: 'One short sentence: what the Greatodeal team must do for this caller. Empty if nothing.' },
   {
     type: 'number', name: 'lead_score',
@@ -726,11 +733,15 @@ async function make(name: string, body: unknown, analysis: unknown, llmId: strin
   const agent = {
     agent_name: name, response_engine: { type: 'retell-llm', llm_id: llmId }, voice_id: voice, language: 'en-GB',
     webhook_url: HOOK_URL, webhook_events: ['call_started', 'call_ended', 'call_analyzed'], post_call_analysis_data: analysis,
-    end_call_after_silence_ms: 20000, max_call_duration_ms: minutes * 60000,
+    end_call_after_silence_ms: 12000, max_call_duration_ms: minutes * 60000,
   };
   // speaks calmly, a little slower than normal; waits a moment before answering; lets the person cut in
   const calm = { responsiveness: 0.7, interruption_sensitivity: 0.9, enable_backchannel: true, voice_speed: 0.9 };
-  const tries = [{ ...agent, ...calm }, agent]; // the second try is without the extras, in case one is refused
+  // an answering machine is hung up on at once, so no minutes are paid for talking to it (two ways of saying it: newer and older platform versions)
+  const hangUpOnMachine = { voicemail_option: { action: { type: 'hangup' } } };
+  const hangUpOnMachineOld = { enable_voicemail_detection: true, voicemail_message: '' };
+  // the later tries drop the extras one by one, in case one is refused
+  const tries = [{ ...agent, ...calm, ...hangUpOnMachine }, { ...agent, ...calm, ...hangUpOnMachineOld }, { ...agent, ...calm }, agent];
   for (let i = 0; i < tries.length; i++) {
     try {
       if (agentId) {
@@ -755,11 +766,13 @@ export async function setup(): Promise<void> {
   const s = await getCallSettings();
   if (!(await voiceKey()) || !s.fromNumber) throw new CallError('Add the voice platform key and the number to call from first.');
   const voice = await pickVoice(s);
-  const out = await make(`Greatodeal company calls (${s.agentName})`, brain(s.model, beginMessage(), prompt()), ANALYSIS, s.llmId, s.agentId, voice, 6);
+  const { getDealSettings } = await import('./dealDesk');
+  const sales = salesGuide((await getDealSettings()).plans || DEFAULT_PLANS, 'phone');
+  const out = await make(`Greatodeal company calls (${s.agentName})`, brain(s.model, beginMessage(), prompt(sales)), ANALYSIS, s.llmId, s.agentId, voice, 6);
   await saveCallSettings({ llmId: out.llmId, agentId: out.agentId, voiceId: voice });
   try {
     // the answering agent: a problem here must not stop the calling agent from working
-    const inbound = await make(`Greatodeal answers the phone (${s.agentName})`, brain(s.model, inboundBegin(s.agentName), inboundPrompt(s.agentName)),
+    const inbound = await make(`Greatodeal answers the phone (${s.agentName})`, brain(s.model, inboundBegin(s.agentName), inboundPrompt(s.agentName, sales)),
       INBOUND_ANALYSIS, s.inboundLlmId, s.inboundAgentId, voice, 10);
     await outside.platform('PATCH', `/update-phone-number/${s.fromNumber}`, { inbound_agent_id: inbound.agentId });
     await saveCallSettings({ inboundLlmId: inbound.llmId, inboundAgentId: inbound.agentId });
@@ -1481,6 +1494,7 @@ export async function record(call: any, data: any, final: boolean): Promise<void
     contactEmail: text(custom.contact_email, call.contact_email, 255), callbackTime: text(custom.callback_time, call.callback_time, 160),
     transcript: text(data.transcript, call.transcript, 60000), recordingUrl: text(data.recording_url, call.recording_url, 600),
     leadReason: text(custom.lead_reason, call.lead_reason, 300),
+    bestContact: text(custom.best_contact, call.best_contact, 200), leadSource: text(custom.lead_source, call.lead_source, 200),
   };
   // the score comes with the summary; before that, an earlier score is kept
   const talked = String(data.transcript || call.transcript || '').trim() !== '';
@@ -1489,10 +1503,10 @@ export async function record(call: any, data: any, final: boolean): Promise<void
   await db().query(
     `UPDATE company_calls SET status = 'done', outcome = $2, seconds = $3, started_at = COALESCE($4::timestamptz, started_at), ended_at = COALESCE($5::timestamptz, ended_at, now()),
        summary = $6, next_step = $7, contact_name = $8, contact_email = $9, callback_time = $10, transcript = $11, recording_url = $12,
-       lead_score = $13, lead_reason = $14, updated_at = now()
+       lead_score = $13, lead_reason = $14, best_contact = $15, lead_source = $16, updated_at = now()
      WHERE id = $1`,
     [call.id, outcome, seconds, at(data.start_timestamp), at(data.end_timestamp), next.summary, next.nextStep, next.contactName, next.contactEmail, next.callbackTime,
-      next.transcript, next.recordingUrl, score, score === null ? '' : next.leadReason]
+      next.transcript, next.recordingUrl, score, score === null ? '' : next.leadReason, next.bestContact, next.leadSource]
   );
   const heat = score === null ? '' : `Lead: ${leadTemp(score)}, ${score}%${next.leadReason ? ` (${next.leadReason})` : ''}`;
 
@@ -1501,6 +1515,7 @@ export async function record(call: any, data: any, final: boolean): Promise<void
       await db().query('UPDATE company_calls SET told = true WHERE id = $1', [call.id]);
       const who = String(custom.caller_type || 'caller');
       await tell(`Phone call from a ${who}`, [heat, `From: ${call.from_number || 'number hidden'}`, next.contactName && `Name: ${next.contactName}`, next.contactEmail && `Email: ${next.contactEmail}`,
+        next.bestContact && `Quickest way to reach them: ${next.bestContact}`,
         next.nextStep && `To do: ${next.nextStep}`, next.summary && `What was said: ${next.summary}`], call.id);
     }
     return;
@@ -1516,16 +1531,27 @@ export async function record(call: any, data: any, final: boolean): Promise<void
 
   if (outcome === 'interested') await sendInfo(call.id, row, next); // they asked for it on the phone: it goes now, by itself
   // an email they gave on the phone (not the one we had): a hot lead, kept apart and told loudly
+  // so is the quickest way to reach them, when they named a number, an address or a profile
   const given = cleanEmail(next.contactEmail || '');
-  if ((outcome === 'interested' || outcome === 'callback') && given && given !== cleanEmail(row.email || '')) {
-    const { companyShared } = await import('./contactShare');
-    await companyShared(row.id, { phones: [], emails: [given], links: [] }, 'phone call', next.summary).catch(() => false);
+  if (outcome === 'interested' || outcome === 'callback') {
+    const { companyShared, findContacts } = await import('./contactShare');
+    const named = next.bestContact ? findContacts(next.bestContact, { ourNumbers: [], fromAddress: row.email || '' }) : { phones: [], emails: [], links: [] };
+    const known = (p: string) => p.replace(/\D/g, '').slice(-9) === String(row.phone || call.to_number || '').replace(/\D/g, '').slice(-9);
+    const shared = {
+      phones: named.phones.filter((p: string) => !known(p)),
+      emails: [...new Set([...(given && given !== cleanEmail(row.email || '') ? [given] : []), ...named.emails])],
+      links: named.links,
+    };
+    if (shared.phones.length || shared.emails.length || shared.links.length) {
+      await companyShared(row.id, shared, 'phone call', next.bestContact ? `Quickest way to reach them: ${next.bestContact}. ${next.summary}` : next.summary).catch(() => false);
+    }
   }
   if (outcome === 'interested' || outcome === 'callback') {
     const infoNote = (await db().query('SELECT info_note FROM company_calls WHERE id = $1', [call.id])).rows[0]?.info_note || '';
     const title = `AI call: ${row.name} ${outcome === 'interested' ? 'wants the details' : 'asked for a call back'}`;
     await tell(title, [heat, `Company: ${row.name} (${row.town || row.country || 'place not known'})`, `Phone: ${call.to_number || row.phone}`, next.contactName && `Spoke to: ${next.contactName}`,
-      next.contactEmail && `Email they gave: ${next.contactEmail}`, next.callbackTime && `Call back: ${next.callbackTime}`, infoNote && `Email: ${infoNote}`,
+      next.contactEmail && `Email they gave: ${next.contactEmail}`, next.bestContact && `Quickest way to reach them: ${next.bestContact}`,
+      next.leadSource && `Their customers come from: ${next.leadSource}`, next.callbackTime && `Call back: ${next.callbackTime}`, infoNote && `Email: ${infoNote}`,
       next.nextStep && `Next: ${next.nextStep}`, next.summary && `What was said: ${next.summary}`], call.id);
   }
 }

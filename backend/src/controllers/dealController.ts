@@ -1,6 +1,6 @@
 import { Request, Response } from 'express';
 import { getDealSettings, holdAnswer, listDeals, redraftAnswer, saveDealSettings, sendAnswer, skipAnswer } from '../services/companyFinder/dealDesk';
-import { callByHand } from '../services/companyFinder/callAgent';
+import { callByHand, getCallSettings, isSetUp, setup, voiceKey } from '../services/companyFinder/callAgent';
 import { contactDone, hotContacts } from '../services/companyFinder/contactShare';
 
 /** Deal desk: everyone who answered us, the AI answer for each, and the quick ways to reach them. */
@@ -25,7 +25,20 @@ export const getDeals = async (_req: Request, res: Response): Promise<void> => {
 
 export const putDealSettings = async (req: Request, res: Response): Promise<void> => {
   try {
-    res.json({ success: true, data: await saveDealSettings(req.body || {}) });
+    const saved = await saveDealSettings(req.body || {});
+    let agentNote = '';
+    if (req.body && req.body.plans !== undefined) {
+      // new prices: Sara learns them now, so the next call already quotes them
+      try {
+        if (isSetUp(await getCallSettings(), !!(await voiceKey()))) {
+          await setup();
+          agentNote = 'Sara knows the new prices now.';
+        }
+      } catch (e) {
+        agentNote = `Saved, but Sara could not be updated yet: ${e instanceof Error ? e.message.slice(0, 120) : 'unknown'}. Press "Set up the agent" on Call agent.`;
+      }
+    }
+    res.json({ success: true, data: { ...saved, agentNote } });
   } catch (err) {
     oops(res, 'settings', err);
   }

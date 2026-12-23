@@ -5,6 +5,7 @@ import { sendWhatsAppAlert } from '../../utils/whatsapp';
 import { crmReady, outside as callOutside } from '../companyFinder/callAgent';
 import { dealOutside, getDealSettings } from '../companyFinder/dealDesk';
 import { closeHooks } from './hooks';
+import { DEFAULT_PLANS, planKeyOf, PlanKey, usd } from '../companyFinder/salesPlaybook';
 
 /**
  * Closing by itself, from demo to paid client:
@@ -22,7 +23,7 @@ const PAID_DAYS = 30;
 const PLAN_KEYS = ['starter', 'growth', 'pro'];
 
 export interface CloseSettings { isOn: boolean; pilotPlan: string; pilotDays: number; payToken: string }
-export interface Plan { key: string; label: string; price: number; features: string[]; pay_link: string }
+export interface Plan { key: string; label: string; price: number; features: string[]; pay_link: string; setup?: number; monthly?: number }
 
 export const closeOutside = {
   crm: (method: string, path: string, body?: unknown) => callOutside.crm(method, path, body),
@@ -79,13 +80,31 @@ export async function savePayLinks(links: Record<string, unknown>): Promise<void
   if (Object.keys(values).length) await closeOutside.crm('PUT', '/connections/pay', { values });
 }
 
+const SHORT_FEATURES: Record<PlanKey, string[]> = {
+  starter: ['AI answers calls and chats day and night', 'bookings and reminders', 'follow-up with every lead'],
+  growth: ['everything in Starter', 'the AI calls new leads by itself', 'WhatsApp campaigns and reports'],
+  pro: ['everything in Growth', 'we find new customers and the AI calls them', 'your own set-up and training'],
+};
+
+/** The plans with their pay links from the demo CRM, priced with the set-up and monthly fee from Replies & Deals. */
 async function plans(): Promise<{ currency: string; plans: Plan[] }> {
+  const ours = (await getDealSettings().catch(() => null))?.plans || DEFAULT_PLANS;
+  let fromCrm: Plan[] = [];
   try {
     const p = await closeOutside.crm('GET', '/plans');
-    return { currency: String(p?.currency || 'AED'), plans: Array.isArray(p?.plans) ? p.plans : [] };
+    fromCrm = Array.isArray(p?.plans) ? p.plans : [];
   } catch {
-    return { currency: 'AED', plans: [] };
+    fromCrm = [];
   }
+  const keys: PlanKey[] = ['starter', 'growth', 'pro'];
+  const list = keys.map((k) => {
+    const crm = fromCrm.find((x) => planKeyOf(x.key) === k || planKeyOf(x.label) === k);
+    return {
+      key: k, label: crm?.label || k[0].toUpperCase() + k.slice(1), price: ours[k].monthly, setup: ours[k].setup, monthly: ours[k].monthly,
+      features: crm?.features?.length ? crm.features : SHORT_FEATURES[k], pay_link: crm?.pay_link || '',
+    };
+  });
+  return { currency: 'USD', plans: list };
 }
 
 /* ---------- deals ---------- */
@@ -116,7 +135,8 @@ const longDate = (d: Date | string) => new Date(typeof d === 'string' ? `${d.sli
 
 function planLines(p: { currency: string; plans: Plan[] }): string {
   if (!p.plans.length) return 'Reply with "yes" and we send you the plans and the payment details.';
-  const lines = p.plans.map((x) => `- ${x.label}, ${x.price} ${p.currency} a month: ${(x.features || []).slice(0, 3).join('; ')}${x.pay_link ? `\n  Start it here: ${x.pay_link}` : ''}`);
+  const price = (x: Plan) => (x.monthly !== undefined ? `${usd(x.setup || 0)} once to set up, then ${usd(x.monthly)} a month` : `${x.price} ${p.currency} a month`);
+  const lines = p.plans.map((x) => `- ${x.label}, ${price(x)}: ${(x.features || []).slice(0, 3).join('; ')}${x.pay_link ? `\n  Start it here: ${x.pay_link}` : ''}`);
   const anyLink = p.plans.some((x) => x.pay_link);
   return [...lines, '', anyLink ? 'Pay with the link of the plan you want and it keeps running without a break.' : 'Reply with the plan you want and we send the payment details the same day.'].join('\n');
 }
@@ -288,7 +308,9 @@ function planFor(pay: Payment, deal: any, p: { plans: Plan[] }, fallback: string
   if (PLAN_KEYS.includes(named)) return named;
   const byLabel = p.plans.find((x) => x.label.toLowerCase() === named);
   if (byLabel) return byLabel.key;
-  const byPrice = p.plans.find((x) => Math.abs(Number(x.price) - pay.amount) < 1);
+  // a payment of the monthly fee, the set-up, or both together
+  const byPrice = p.plans.find((x) => [Number(x.price), x.setup, x.monthly, x.setup !== undefined && x.monthly !== undefined ? x.setup + x.monthly : undefined]
+    .some((v) => v !== undefined && Math.abs(Number(v) - pay.amount) < 1));
   if (byPrice) return byPrice.key;
   return PLAN_KEYS.includes(deal?.plan) ? deal.plan : fallback;
 }

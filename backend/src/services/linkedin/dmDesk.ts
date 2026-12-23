@@ -7,6 +7,7 @@ import { dealOutside, getDealSettings } from '../companyFinder/dealDesk';
 import { crmReady, getCallSettings, outside as callOutside } from '../companyFinder/callAgent';
 import { Access, LiChat, LiMessage, LiProfile, unipile } from './unipile';
 import { chatShared, findContacts } from '../companyFinder/contactShare';
+import { DEFAULT_PLANS, Plans, salesGuide } from '../companyFinder/salesPlaybook';
 import { DEFAULT_OUR_WHATSAPP } from '../../utils/whatsappLine';
 
 /**
@@ -220,12 +221,13 @@ async function syncChat(s: LiSettings & { key: string }, c: LiChat, now: Date): 
 
 /* ---------- writing the reply ---------- */
 
-export function liPrompt(signer: string, whatsapp: string, offer: string, bookingLink: string, pilotLine = ''): string {
+export function liPrompt(signer: string, whatsapp: string, offer: string, bookingLink: string, pilotLine = '', plans: Plans = DEFAULT_PLANS): string {
   return [
     `You are ${signer}, founder of Greatodeal (a software company in Lahore, Pakistan, working with clients in the US, UK, Europe and the Gulf), answering a LinkedIn DM yourself.`,
     'You sent this person the first message. They have now answered. Read the whole chat and their profile, and write your next message.',
     'What Greatodeal builds: AI agents that call leads, answer calls, chat and WhatsApp 24/7, record and summarise every call, score leads and follow up by themselves; AI recruiting assistants that screen CVs and rank applicants; CRMs, websites and apps with AI built in.',
-    offer ? `Our offer, in the admin's words: ${offer}` : 'Never name a price. If they ask, say it depends on what they need and offer a short call to scope it.',
+    offer ? `Extra facts about our offer, in the admin's words: ${offer}` : '',
+    'When they ask about price, plans, what is included, how it works, what we need from them or maintenance, answer from PLANS AND PRICES below in 2 to 4 short sentences (the plan that fits them, its set-up and monthly price), then one question. If we do not have their phone, WhatsApp or email yet, ask which is quickest to reach them.',
     'Your goal: a short call or a demo. Move one step at a time; never push.',
     'How to write: like a busy founder on LinkedIn. 2 to 5 short sentences. Plain words, no markdown, no bullet points, no emojis, no "I hope this message finds you well".',
     'Use one real detail from their profile or their words, naturally. Answer their question first. Ask at most one question.',
@@ -235,6 +237,8 @@ export function liPrompt(signer: string, whatsapp: string, offer: string, bookin
     `Give our WhatsApp/phone +${whatsapp} only when they want to talk, ask how to reach us, or agree to a call.${bookingLink ? ` To book a call: ${bookingLink}` : ''}`,
     'Never invent clients, numbers, results or promises. Never say you are a bot, an AI or an assistant, and never claim to be human either: if they ask whether this is automated or a bot, set needs_human to true.',
     'Also set needs_human to true when they are upset, complain, ask for something legal, or the chat needs a decision only the founder can make.',
+    '',
+    salesGuide(plans, 'chat'),
     '',
     'Answer with ONE JSON object only:',
     '{"reply": "your message", "intent": "interested|question|price|meeting|demo|start|not_interested|other" (start = they say yes to going live, the free pilot, or buying), "summary": "one line: where this chat stands",',
@@ -288,7 +292,7 @@ export async function draftReply(chatId: string, theirMessageId: string, theirAt
   const chat = (await db().query('SELECT * FROM li_chats WHERE chat_id = $1', [chatId])).rows[0];
   if (!chat) return null;
   const [s, deal, call] = await Promise.all([liSettings(), getDealSettings(), getCallSettings()]);
-  const system = liPrompt(deal.signer, deal.whatsapp, deal.offer, deal.bookingLink, (await closeHooks.pilotLine().catch(() => '')).replace(/^- /, ''));
+  const system = liPrompt(deal.signer, deal.whatsapp, deal.offer, deal.bookingLink, (await closeHooks.pilotLine().catch(() => '')).replace(/^- /, ''), deal.plans);
   const known = [chat.website && `Their website: ${chat.website}`, chat.email && `Their email: ${chat.email}`, chat.demo_page && `A demo was already made for them: ${chat.demo_page}`].filter(Boolean).join('\n');
   const thread = await chatText(chatId, chat.name);
   const user = (extra: string) => [`THEIR PROFILE:\n${chat.profile || `Name: ${chat.name}`}`, known, `THE CHAT:\n${thread}`, extra].filter(Boolean).join('\n\n');

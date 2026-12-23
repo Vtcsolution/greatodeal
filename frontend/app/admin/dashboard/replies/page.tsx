@@ -20,7 +20,14 @@ interface Deal {
   contact_details: { phones?: string[]; emails?: string[]; links?: string[] } | null; contact_shared_at: string | null; contact_done_at: string | null;
   call: { outcome: string; summary: string; contact_name: string; contact_email: string; callback_time: string; ended_at: string | null } | null;
 }
-interface Settings { autoSend: boolean; replyNow: boolean; delayMin: number; bookingLink: string; whatsapp: string; offer: string; signer: string; nudges: number; nudgeDays: number }
+interface PlanPrice { setup: number; monthly: number }
+interface Plans { starter: PlanPrice; growth: PlanPrice; pro: PlanPrice; terms: string }
+interface Settings { autoSend: boolean; replyNow: boolean; delayMin: number; bookingLink: string; whatsapp: string; offer: string; signer: string; nudges: number; nudgeDays: number; plans?: Plans; agentNote?: string }
+const PLAN_ROWS: Array<{ key: 'starter' | 'growth' | 'pro'; name: string; what: string }> = [
+  { key: 'starter', name: 'Starter', what: '60 call minutes, 1,500 chat replies, 2 people' },
+  { key: 'growth', name: 'Growth', what: '300 call minutes, 5,000 chat replies, 5 people, auto calls and campaigns' },
+  { key: 'pro', name: 'Pro', what: '1,000 call minutes, 20,000 chat replies, 20 people, we find customers, own set-up and training' },
+];
 
 const TABS: Array<{ key: Group; label: string }> = [
   { key: 'contact', label: 'Shared contact' },
@@ -134,7 +141,7 @@ function SettingsPanel({ settings, onSaved }: { settings: Settings; onSaved: (s:
       const saved = (await companyFinderApi.saveDealSettings(patch)).data.data as Settings;
       setS(saved);
       onSaved(saved);
-      setNote('Saved.');
+      setNote(saved.agentNote ? `Saved. ${saved.agentNote}` : 'Saved.');
     } catch (err) {
       setNote(apiMessage(err, 'Could not save.'));
     } finally {
@@ -178,8 +185,8 @@ function SettingsPanel({ settings, onSaved }: { settings: Settings; onSaved: (s:
             <input className={input} placeholder="923011060841" value={s.whatsapp} onChange={(e) => setS({ ...s, whatsapp: e.target.value })} />
           </div>
           <div className="sm:col-span-2">
-            <span className={label}>Prices and offer the AI may tell (empty: it never names a price and offers a call instead)</span>
-            <textarea className={`${textarea} w-full`} rows={3} placeholder="For example: setup from 300 USD, then 49 USD a month. First month free for clinics that start this month." value={s.offer} onChange={(e) => setS({ ...s, offer: e.target.value })} />
+            <span className={label}>Extra offer the AI may tell, on top of the plan prices (empty: none)</span>
+            <textarea className={`${textarea} w-full`} rows={2} placeholder="For example: first month free for clinics that start this month." value={s.offer} onChange={(e) => setS({ ...s, offer: e.target.value })} />
           </div>
           <div>
             <span className={label}>Nudges when they go quiet (0 = none)</span>
@@ -190,12 +197,50 @@ function SettingsPanel({ settings, onSaved }: { settings: Settings; onSaved: (s:
             <input className={input} type="number" min={1} max={30} value={s.nudgeDays} onChange={(e) => setS({ ...s, nudgeDays: Number(e.target.value) })} />
           </div>
           <div className="sm:col-span-2 flex items-center gap-3">
-            <button className={primaryButton} disabled={busy} onClick={() => save(s)}>{busy ? 'Saving' : 'Save'}</button>
+            <button className={primaryButton} disabled={busy} onClick={() => save({ ...s, plans: undefined, agentNote: undefined })}>{busy ? 'Saving' : 'Save'}</button>
             {note && <span className="text-[16px] text-[#8fd18c]">{note}</span>}
           </div>
         </div>
       )}
+      {open && s.plans && <PlansBox plans={s.plans} busy={busy} onSave={(plans) => save({ plans })} />}
       {!open && note && <p className="text-[16px] text-[#8fd18c] mt-2">{note}</p>}
+    </div>
+  );
+}
+
+/** The plan prices Sara says on calls and the email and LinkedIn answers write: a set-up paid once, then a monthly fee. */
+function PlansBox({ plans, busy, onSave }: { plans: Plans; busy: boolean; onSave: (p: Plans) => void }) {
+  const [p, setP] = useState(plans);
+  const set = (key: 'starter' | 'growth' | 'pro', field: 'setup' | 'monthly', v: string) => setP({ ...p, [key]: { ...p[key], [field]: Math.max(0, Number(v) || 0) } });
+  return (
+    <div className="mt-5 border-t border-white/10 pt-4">
+      <p className="text-[17px] font-semibold">Plans and prices (US dollars)</p>
+      <p className="text-[16px] text-[#b3ae9f] mt-1">
+        Sara says these on calls, and the email and LinkedIn answers write them, when someone asks about price, what is included, how it works or what we need from them. Set-up is paid once; the monthly fee covers running and maintenance.
+      </p>
+      <div className="mt-3 space-y-3">
+        {PLAN_ROWS.map((r) => (
+          <div key={r.key} className="grid sm:grid-cols-[150px_1fr_1fr] gap-3 items-end">
+            <div>
+              <p className="text-[16px] font-semibold">{r.name}</p>
+              <p className="text-[14px] text-[#b3ae9f]">{r.what}</p>
+            </div>
+            <div>
+              <span className={label}>Set-up, once ($)</span>
+              <input className={input} type="number" min={0} value={p[r.key].setup} onChange={(e) => set(r.key, 'setup', e.target.value)} />
+            </div>
+            <div>
+              <span className={label}>Every month ($)</span>
+              <input className={input} type="number" min={0} value={p[r.key].monthly} onChange={(e) => set(r.key, 'monthly', e.target.value)} />
+            </div>
+          </div>
+        ))}
+        <div>
+          <span className={label}>Terms they may tell (contract, cancelling, payment). Empty: they say the team confirms terms in writing.</span>
+          <textarea className={`${textarea} w-full`} rows={2} placeholder="For example: paid monthly, no long contract, cancel with 30 days notice." value={p.terms} onChange={(e) => setP({ ...p, terms: e.target.value })} />
+        </div>
+        <button className={primaryButton} disabled={busy} onClick={() => onSave(p)}>{busy ? 'Saving' : 'Save prices and teach Sara'}</button>
+      </div>
     </div>
   );
 }

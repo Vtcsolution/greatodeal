@@ -90,5 +90,5 @@ test('the demo and the AI email answers speak about calling agents for a call ce
   assert.match(dealPrompt(input('call_center')).system, /This business is a call center/);
   const other = dealPrompt(input('dental')).system;
   assert.ok(!other.includes('call center'));
-  assert.ok(!/\n\n/.test(other), 'no empty line left where the call-center note would be');
+  assert.ok(!/\n\n/.test(other.split('PLANS AND PRICES')[0].trimEnd()), 'no empty line left where the call-center note would be');
 });
