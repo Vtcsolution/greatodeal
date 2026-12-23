@@ -182,7 +182,7 @@ const short = (s: string, n: number) => (s.length > n ? `${s.slice(0, n)}...` : 
 export function dealPrompt(input: DraftInput): { system: string; user: string } {
   const s = input.settings;
   const step = [
-    s.bookingLink ? `book a 10-minute call here: ${s.bookingLink}` : 'reply with a good time for a 10-minute call',
+    s.bookingLink ? `book a 15-minute call here: ${s.bookingLink}` : 'reply with a good time for a 15-minute call',
     s.whatsapp ? `or call or message us on WhatsApp: https://wa.me/${s.whatsapp}` : '',
   ].filter(Boolean).join(', ');
   const phone = s.whatsapp ? `+${s.whatsapp}` : '';
@@ -267,7 +267,7 @@ export const dealOutside = {
 
 /** Used when the AI cannot be reached: a plain, safe answer the admin looks at before it goes. */
 export function plainAnswer(s: DealSettings, name: string, demoUrl: string, subject: string): Draft {
-  const step = s.bookingLink ? `You can book a 10-minute call here: ${s.bookingLink}` : 'Could you reply with a good time for a 10-minute call?';
+  const step = s.bookingLink ? `You can book a 15-minute call here: ${s.bookingLink}` : 'Could you reply with a good time for a 15-minute call?';
   const body = [
     'Hi,',
     '',
@@ -279,7 +279,7 @@ export function plainAnswer(s: DealSettings, name: string, demoUrl: string, subj
     s.signer,
     'Greatodeal',
   ].join('\n').replace(/\n{3,}/g, '\n\n');
-  return { intent: 'other', summary: '', subject, body, whatsapp: `Hi, this is ${s.signer} from Greatodeal. Thanks for your reply. When is a good time for a quick 10-minute call?` };
+  return { intent: 'other', summary: '', subject, body, whatsapp: `Hi, this is ${s.signer} from Greatodeal. Thanks for your reply. When is a good time for a quick 15-minute call?` };
 }
 
 async function demoAndNotes(companyId: number): Promise<{ demoUrl: string; callNotes: string }> {

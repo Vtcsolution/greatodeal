@@ -284,7 +284,7 @@ function DealCard({ deal: d, settings, onChange }: { deal: Deal; settings: Setti
   const theirWords = a?.their_text || '';
   const place = [d.town, d.country].filter(Boolean).join(', ');
   const heard = a?.their_at || d.last_them || d.call?.ended_at || d.replied_at;
-  const waText = (a?.whatsapp || `Hi, this is ${settings?.signer || 'Zia'} from Greatodeal. Thanks for your reply. When is a good time for a quick 10-minute call?`);
+  const waText = (a?.whatsapp || `Hi, this is ${settings?.signer || 'Zia'} from Greatodeal. Thanks for your reply. When is a good time for a quick 15-minute call?`);
   const waLink = d.waNumber ? `https://wa.me/${d.waNumber}?text=${encodeURIComponent(waText)}` : '';
 
   return (
