@@ -94,13 +94,26 @@ export const startChat = async (req: Request, res: Response): Promise<void> => {
   }
 };
 
+/** One chat gets this many AI answers; after that it points to the team (each answer is a paid AI call). */
+export const CHAT_AI_LIMIT = 25;
+export const CHAT_LIMIT_NOTE = 'Thank you for chatting with AI Greato. This chat has reached its limit. To go on, please contact the Greatodeal support team on WhatsApp +92 301 1060841 (https://wa.me/923011060841) or email sales@greatodeal.com, and a person will help you.';
+
 export const sendMessage = async (req: Request, res: Response): Promise<void> => {
   try {
-    const { chatId, userMessage } = req.body;
+    const { chatId } = req.body;
+    const userMessage = String(req.body?.userMessage || '').trim().slice(0, 2000);
+    if (!userMessage) { res.status(400).json({ success: false, message: 'Write a message first.' }); return; }
     const chat = await Chat.findById(chatId);
     if (!chat) { res.status(404).json({ success: false, message: 'Chat not found' }); return; }
 
     chat.messages.push({ role: 'user', content: userMessage });
+    const answered = chat.messages.filter((m) => m.role === 'assistant').length - 1; // the greeting is not an AI answer
+    if (answered >= CHAT_AI_LIMIT) {
+      chat.messages.push({ role: 'assistant', content: CHAT_LIMIT_NOTE });
+      await chat.save();
+      res.json({ success: true, response: CHAT_LIMIT_NOTE, limited: true });
+      return;
+    }
 
     const aiMessages = chat.messages.slice(-10).map(m => ({ role: m.role, content: m.content }));
 
@@ -135,7 +148,7 @@ ${portfolioData}`;
     const completion = await getOpenAI().chat.completions.create({
       model: 'gpt-4o-mini',
       messages: [{ role: 'system', content: systemContent }, ...aiMessages],
-      max_tokens: 2000,
+      max_tokens: 1200,
       temperature: 0.7,
     });
 
