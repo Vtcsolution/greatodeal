@@ -15,6 +15,8 @@ test('email picker: prefers the own-domain general inbox', () => {
 
 test('email picker: own domain beats a free mail address', () => {
   assert.equal(pickEmail(['brightsmile@gmail.com', 'dr.khan@brightsmile.example'], SITE), 'dr.khan@brightsmile.example');
+  // a font author's address from the font licence, and a made-up one, are never the company's
+  assert.equal(pickEmail(['impallari@gmail.com', '1234@gmail.com'], SITE), '');
 });
 
 test('email picker: a free mail address is used when it is all there is', () => {

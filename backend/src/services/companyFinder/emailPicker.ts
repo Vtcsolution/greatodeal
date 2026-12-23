@@ -29,6 +29,13 @@ const GENERAL_INBOX = new Set([
   'sales', 'bookings', 'booking', 'reservations', 'support', 'team', 'hi', 'welcome', 'help', 'appointments', 'frontdesk',
 ]);
 
+// Addresses that sit inside many websites but belong to someone else: font and theme authors
+// (in the licence text of web fonts), and made-up examples.
+const NOT_THE_COMPANY_ADDRESS = new Set([
+  'impallari@gmail.com', 'info@impallari.com', // web-font author: in the licence text of fonts on many sites
+  'mail@yourname.com', 'your@email.com', 'email@yoursite.com', 'name@yourdomain.com',
+]);
+
 const endsWithDomain = (host: string, domain: string) => host === domain || host.endsWith(`.${domain}`);
 
 /** "www.smith-dental.example" -> "smith-dental.example" */
@@ -61,6 +68,8 @@ function score(email: string, siteDomain: string): number {
   const [local, domain] = email.split('@');
   if (NO_REPLY.test(local)) return 0;
   if (PLACEHOLDER_LOCAL.has(local)) return 0;
+  if (NOT_THE_COMPANY_ADDRESS.has(email)) return 0;
+  if (/^\d+$/.test(local) && FREE_MAIL.has(domain)) return 0; // "1234@gmail.com"
   if (/^[a-f0-9]{20,}$/.test(local)) return 0; // tracking hashes
   if (NOT_THE_COMPANY.some((d) => endsWithDomain(domain, d))) return 0;
 
