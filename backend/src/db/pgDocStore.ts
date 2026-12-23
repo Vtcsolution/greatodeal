@@ -157,8 +157,10 @@ class SqlBuilder {
     return this.all(parts);
   }
 
+  // A rough part still keeps its SQL inside "TRUE OR (...)": it narrows nothing, but every value it
+  // added stays used, so the numbers of the values ($1, $2...) still match what is sent.
   private not(inner: Sql): Sql {
-    return inner.exact ? { text: `NOT (${inner.text})`, exact: true } : ROUGH;
+    return inner.exact ? { text: `NOT (${inner.text})`, exact: true } : { text: `(TRUE OR (${inner.text}))`, exact: false };
   }
 
   private all(parts: Sql[]): Sql {
@@ -169,8 +171,9 @@ class SqlBuilder {
 
   private any(parts: Sql[]): Sql {
     if (parts.length === 0) return { text: 'FALSE', exact: true };
-    if (!parts.every((p) => p.exact)) return ROUGH;
-    return { text: parts.map((p) => `(${p.text})`).join(' OR '), exact: true };
+    const text = parts.map((p) => `(${p.text})`).join(' OR ');
+    if (!parts.every((p) => p.exact)) return { text: `(TRUE OR ${text})`, exact: false };
+    return { text, exact: true };
   }
 
   filter(filter: Doc | null | undefined): Sql {

@@ -243,6 +243,14 @@ async function scenario(): Promise<Record<string, unknown>> {
   out.mailList = plain(await MailMessage.find({ folder: 'inbox' }).sort({ date: -1 }).skip(0).limit(20).select('-htmlBody -textBody').lean());
   out.mailSearch = plain(await search('ABLE'));
   out.mailSearchDot = plain((await search('b.b')).map((m) => m.subject));
+  // a search with a part SQL cannot say ([...] in the pattern) inside $or, next to exact parts: the bounce clean-up
+  out.mailRoughOr = plain((await MailMessage.find({
+    $or: [
+      { folder: 'bounced', bounceDone: { $ne: true } },
+      { folder: { $in: ['inbox', 'spam'] }, $or: [{ from: /^(ann|mailer-?daemon)([+@.]|$)/i }, { fromName: /^(mail delivery)/i }] },
+    ],
+  }).sort({ date: -1 }).lean()).map((m) => m.subject));
+  out.mailRoughNot = plain((await MailMessage.find({ folder: 'inbox', $nor: [{ from: /^[ab]nn@/i }] }).lean()).map((m) => m.subject));
   out.mailUnread = await MailMessage.countDocuments({ folder: 'inbox', read: false });
   out.mailKnown = plain(await MailMessage.exists({ messageId: '<a@x.example>' }));
   out.mailMoved = plain(await MailMessage.findByIdAndUpdate(oid(100), { folder: 'trash', read: true }, { new: true }).select('folder read'));
