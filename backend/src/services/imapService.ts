@@ -258,11 +258,8 @@ async function handleBounce(subject: string, text: string, when: Date): Promise<
   return marked.length;
 }
 
-let swept = false;
-/** Once per server run: delivery notices saved in the Inbox before this existed go to "Not delivered". */
+/** After every check: delivery notices still in the Inbox (saved before this existed) go to "Not delivered". */
 async function sweepOldBounces(): Promise<void> {
-  if (swept) return;
-  swept = true;
   const rows = await MailMessage.find({
     folder: { $in: ['inbox', 'spam'] },
     $or: [
@@ -270,15 +267,21 @@ async function sweepOldBounces(): Promise<void> {
       { fromName: /^(mail delivery|mailer-?daemon|postmaster)/i },
       { subject: /(undeliver|delivery status notification|mail delivery|returned (mail|to sender)|delivery (has )?failed|failure notice|could not be delivered|wasn'?t delivered|not delivered)/i },
     ],
-  }).limit(3000);
+  }).select('_id subject from fromName textBody htmlBody date').limit(3000).lean();
   let moved = 0;
-  for (const m of rows) {
-    if (!isBounce(m.subject, m.from, m.fromName || '')) continue;
-    await handleBounce(m.subject, m.textBody || htmlToText(m.htmlBody), m.date || new Date());
-    m.folder = 'bounced';
-    await m.save();
-    moved += 1;
+  let error = '';
+  for (const m of rows as any[]) {
+    try {
+      if (!isBounce(m.subject || '', m.from || '', m.fromName || '')) continue;
+      await handleBounce(m.subject || '', m.textBody || htmlToText(m.htmlBody), m.date ? new Date(m.date) : new Date());
+      await MailMessage.updateOne({ _id: m._id }, { $set: { folder: 'bounced' } }, { runValidators: false });
+      moved += 1;
+    } catch (err) {
+      error = ((err as Error)?.message || String(err)).slice(0, 200);
+    }
   }
+  status.bouncesMoved = (status.bouncesMoved || 0) + moved;
+  status.bounceError = error;
   if (moved) console.log(`Moved ${moved} delivery notices out of the Inbox`);
 }
 
@@ -352,7 +355,7 @@ export const pollMailbox = async (): Promise<void> => {
   polling = true;
   status.lastTryAt = new Date().toISOString();
   status.lastNew = 0;
-  current = runCheck().then(() => sweepOldBounces().catch((err) => console.error('Bounce sweep error:', err?.message || err))).finally(() => {
+  current = runCheck().then(() => sweepOldBounces().catch((err) => { status.bounceError = String(err?.message || err).slice(0, 200); console.error('Bounce sweep error:', err?.message || err); })).finally(() => {
     polling = false;
     current = null;
   });

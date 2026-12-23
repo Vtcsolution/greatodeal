@@ -17,6 +17,8 @@ export interface MailReaderStatus {
   lastNew: number; // emails saved by the last check
   savedSinceStart: number;
   saveErrors: number; // emails read but not saved since the server started
+  bouncesMoved?: number; // delivery notices moved out of the Inbox since the server started
+  bounceError?: string; // why moving them failed, if it did
 }
 
 /** A mail-server error, said in plain words with what to do. */
