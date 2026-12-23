@@ -90,6 +90,10 @@ const AUTO_WORDS = [
   /\bauto(matic)?[ -]?(reply|response)\b/i, /\bout of (the )?office\b/i, /\bthis is an automat(ed|ic) (message|reply|response|email)/i,
   /\bwe('ve| have) received your (email|e-mail|message|request|enquiry|inquiry)/i, /\byour (email|e-mail|message|request|enquiry|inquiry) has been (safely )?received/i,
   /\b(get back to you|respond to you|reply to you|be in touch)\b.{0,60}\bwithin\b/i, /\bwithin \d+(\s*-\s*\d+)? (business |working )?(hours|days)\b/i,
+  // "this mailbox is unmonitored, please call the surgery", "do not reply to this email", "the practice is closed until ... and reopens"
+  /\b(mail ?box|inbox|e-?mail( address)?|account) (is|are) (not |un)monitored\b/i, /\bunmonitored (mail ?box|inbox|e-?mail|account)\b/i,
+  /\b(please )?do not reply to this (e-?mail|message)\b/i,
+  /\b(office|practice|clinic|surgery|salon|shop|business|we) (is |are |will be )?(now )?closed\b.{0,120}\b(re-?open|return|back on|back from)\b/i,
 ];
 
 /** An automatic answer recognised by its words (subject and text), for mail whose headers do not say so. */
@@ -147,7 +151,9 @@ export async function replyIn(mail: { from: string; subject: string; text: strin
     out.push({ id: c.id, name: c.name });
     // a phone, another email or a profile in their words: a hot lead, kept apart and told loudly
     if (mail.live !== false) {
-      const ours = [(await getDealSettings()).whatsapp, DEFAULT_OUR_WHATSAPP];
+      // our numbers, and the phone we already had for them, are not something they shared
+      const listed = String((await db().query('SELECT phone FROM companies WHERE id = $1', [c.id])).rows[0]?.phone || '');
+      const ours = [(await getDealSettings()).whatsapp, DEFAULT_OUR_WHATSAPP, listed].filter(Boolean);
       await companyShared(c.id, findContacts(mail.text, { ourNumbers: ours, fromAddress: mail.from }), 'email reply', withoutQuote(mail.text).slice(0, 200)).catch(() => false);
     }
   }
@@ -208,7 +214,7 @@ export function dealPrompt(input: DraftInput): { system: string; user: string } 
     salesGuide(s.plans || DEFAULT_PLANS, 'email'),
     '',
     'Return only JSON: {"intent": "interested" | "question" | "price" | "meeting" | "start" | "not_interested" | "unsubscribe" | "auto_reply" | "other", "summary": "what they said, at most 15 words", "subject": "the email subject", "body": "the email", "whatsapp": "one or two sentences to send them on WhatsApp for the same next step"}.',
-    'Intent: interested = they want to know more or want to start; question = they ask something; price = they ask what it costs; meeting = they propose or ask for a call or meeting time; start = they say yes to going live, to the free pilot, or to starting or buying; not_interested = they say no or not now; unsubscribe = they ask us to stop emailing; auto_reply = an automatic message (out of office, ticket received); other = anything else.',
+    'Intent: interested = they want to know more or want to start; question = they ask something; price = they ask what it costs; meeting = they propose or ask for a call or meeting time; start = they say yes to going live, to the free pilot, or to starting or buying; not_interested = they say no or not now; unsubscribe = they ask us to stop emailing; auto_reply = an automatic message (out of office, ticket received, "this mailbox is not monitored, please call us", "we are closed until"); other = anything else.',
   ].filter(Boolean).join('\n');
   const user = JSON.stringify({
     company: input.company,

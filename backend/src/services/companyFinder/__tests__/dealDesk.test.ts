@@ -249,6 +249,9 @@ test('deal desk', async (t) => {
     assert.equal(looksAutomatic('Re: Marshall Auto Care: enquiries', 'Hi,\n\nPls send\n\nSent from Outlook for Android'), false);
     assert.equal(looksAutomatic('RE: x', 'Thank you for your email.\n\nPlease UNSUBSCRIBE\n\nJennie Thomson'), false, 'an unsubscribe is a real answer');
     assert.equal(looksAutomatic('Re: x', 'Yes please, send me the details and call me on Friday.'), false);
+    assert.equal(looksAutomatic('RE: Birchfields: enquiries', 'This mail box is unmonitored. If your query is of an urgent nature please\ncontact the surgery on 0161 224 9813.'), true);
+    assert.equal(looksAutomatic('Re: x', 'Our practice is closed over Christmas and will reopen on Monday the 4th of January. Please leave a message.'), true);
+    assert.equal(looksAutomatic('Re: x', 'We are closed on Sundays but yes, please call me on Monday morning about the demo.'), false);
   });
 
   await t.test('an answer written at night goes at the start of their working day, never at night', async () => {
