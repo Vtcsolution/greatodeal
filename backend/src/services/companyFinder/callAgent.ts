@@ -550,6 +550,8 @@ export interface CallSettings {
   inboundLlmId: string;
   showNumber: boolean;
   demoAuto: boolean;
+  /** Calling is off until this moment, then it switches itself back on ('' = no date). */
+  resumeAt: string;
 }
 
 export async function getCallSettings(): Promise<CallSettings> {
@@ -558,12 +560,13 @@ export async function getCallSettings(): Promise<CallSettings> {
     fromNumber: row.fromNumber || '', agentName: row.agentName || 'Sara', model: row.model || 'gpt-4.1', isOn: !!row.isOn, warmOnly: row.warmOnly !== false,
     countries: row.countries || '', days: row.days || '', hours: row.hours || '', tries: Number(row.tries) || 2, agentId: row.agentId || '', llmId: row.llmId || '',
     voiceId: row.voiceId || '', inboundAgentId: row.inboundAgentId || '', inboundLlmId: row.inboundLlmId || '', showNumber: !!row.showNumber, demoAuto: !!row.demoAuto,
+    resumeAt: row.resumeAt ? new Date(row.resumeAt).toISOString() : '',
   };
 }
 
 const SETTING_COLUMNS: Record<keyof CallSettings, string> = {
   fromNumber: 'from_number', agentName: 'agent_name', model: 'model', isOn: 'is_on', warmOnly: 'warm_only', countries: 'countries', days: 'days', hours: 'hours',
-  tries: 'tries', agentId: 'agent_id', llmId: 'llm_id', voiceId: 'voice_id', inboundAgentId: 'inbound_agent_id', inboundLlmId: 'inbound_llm_id', showNumber: 'show_number', demoAuto: 'demo_auto',
+  tries: 'tries', agentId: 'agent_id', llmId: 'llm_id', voiceId: 'voice_id', inboundAgentId: 'inbound_agent_id', inboundLlmId: 'inbound_llm_id', showNumber: 'show_number', demoAuto: 'demo_auto', resumeAt: 'resume_at',
 };
 
 export async function saveCallSettings(patch: Partial<CallSettings>): Promise<void> {
@@ -572,7 +575,7 @@ export async function saveCallSettings(patch: Partial<CallSettings>): Promise<vo
   for (const [key, value] of Object.entries(patch)) {
     const column = SETTING_COLUMNS[key as keyof CallSettings];
     if (!column || value === undefined) continue;
-    params.push(value);
+    params.push(key === 'resumeAt' ? value || null : value);
     sets.push(`${column} = $${params.length}`);
   }
   if (sets.length) await db().query(`UPDATE call_settings SET ${sets.join(', ')}, updated_at = now() WHERE id = 1`, params);
@@ -1613,8 +1616,15 @@ export async function callTick(): Promise<void> {
   if (working) return;
   working = true;
   try {
-    const s = await getCallSettings();
-    if (isSetUp(s, !!(await voiceKey()))) {
+    let s = await getCallSettings();
+    const ready = isSetUp(s, !!(await voiceKey()));
+    // switched off until a day (holidays): on that day it switches itself back on
+    if (!s.isOn && s.resumeAt && Date.parse(s.resumeAt) <= Date.now() && ready) {
+      await saveCallSettings({ isOn: true, resumeAt: '' });
+      await outside.tell('Calling is on again', `${s.agentName} starts calling again by itself today, as you set it.`, {}).catch(() => undefined);
+      s = await getCallSettings();
+    }
+    if (ready) {
       if (s.isOn) await queueReady();
       await placeDue(); // calls an admin asked for go out even when "by itself" is off
       await askAboutStuck();

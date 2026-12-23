@@ -500,4 +500,17 @@ test('AI call agent', async (t) => {
     assert.deepEqual([made[1].website, made[1].require_site], ['', false]);
     assert.ok(g.note.includes('from your prompt'));
   });
+
+  await t.test('switched off until a day: calling switches itself back on then, once', async () => {
+    const { callTick } = await import('../callAgent');
+    await saveCallSettings({ isOn: false, resumeAt: new Date(Date.now() + 86_400_000).toISOString() });
+    await callTick();
+    assert.equal((await getCallSettings()).isOn, false, 'not before the day');
+    await saveCallSettings({ resumeAt: new Date(Date.now() - 60_000).toISOString() });
+    await callTick();
+    const s = await getCallSettings();
+    assert.equal(s.isOn, true);
+    assert.equal(s.resumeAt, '');
+    await saveCallSettings({ isOn: false });
+  });
 });

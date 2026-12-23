@@ -651,6 +651,11 @@ const MIGRATIONS: Array<{ id: string; statements: string[] }> = [
       `ALTER TABLE company_calls ADD COLUMN lead_source TEXT NOT NULL DEFAULT ''`,
     ],
   },
+  {
+    // calling switched off until a day: it switches itself back on then (holidays)
+    id: '019_call_resume',
+    statements: [`ALTER TABLE call_settings ADD COLUMN resume_at TIMESTAMPTZ`],
+  },
 ];
 
 let ready: Promise<void> | null = null;

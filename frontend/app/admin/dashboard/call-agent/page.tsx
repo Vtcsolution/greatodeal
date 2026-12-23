@@ -18,6 +18,7 @@ interface State {
   fromNumber: string;
   setUp: boolean;
   on: boolean;
+  resumeAt?: string;
   warmOnly: boolean;
   countries: string;
   callDays: number[];
@@ -192,7 +193,7 @@ export default function CallAgentPage() {
       <div className={`rounded-[20px] border p-4 sm:p-5 mb-4 ${s.on ? 'border-[#3d8547] bg-[#22301f]/40' : 'border-[#3a372f] bg-[#201f1a]/60'}`}>
         <div className="flex items-start justify-between gap-4">
           <div>
-            <h2 className="text-xl font-medium">Calling by itself: {s.on ? 'on' : 'off'}</h2>
+            <h2 className="text-xl font-medium">Calling by itself: {s.on ? 'on' : 'off'}{!s.on && s.resumeAt ? `, starts again ${new Date(s.resumeAt).toLocaleString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}` : ''}</h2>
             <p className="text-[16px] text-[#e2ded2] mt-0.5">
               {s.agentName} phones each company in its own time: {dayWords}, {s.callHours}. {s.countries ? `Only in: ${s.countries}.` : 'Every country.'}
             </p>
@@ -207,6 +208,22 @@ export default function CallAgentPage() {
           >
             {spin('switch')} {s.on ? 'Turn off' : 'Turn on'}
           </button>
+          {!s.on && s.setUp && (
+            <label className="text-[15px] text-[#b3ae9f] flex flex-col gap-1">
+              Start again by itself on
+              <input
+                type="date" className="bg-[#1a1915] border border-[#3a372f] rounded-lg px-2 py-1 text-[#f6f4ee]" disabled={!!busy}
+                value={s.resumeAt ? s.resumeAt.slice(0, 10) : ''}
+                onChange={(e) => {
+                  const day = e.target.value;
+                  run('switch', async () => {
+                    await callAgentApi.setSwitch(false, day ? new Date(`${day}T09:00:00`).toISOString() : '');
+                    return day ? `Calling starts again by itself on ${day}, 9:00 your time.` : 'No start date: calling stays off.';
+                  });
+                }}
+              />
+            </label>
+          )}
         </div>
         <p className="text-[16px] text-[#e2ded2] mt-3">
           <span className="font-semibold text-[#f6f4ee]">{s.waiting}</span> waiting for their best time{s.nextCallAt ? ` (next ${clock(s.nextCallAt)} your time)` : ''} ·{' '}

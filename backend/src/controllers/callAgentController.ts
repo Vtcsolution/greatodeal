@@ -64,7 +64,7 @@ async function state() {
     demoCounts: (await db().query(`SELECT count(*) FILTER (WHERE demo_state <> '')::int AS made, count(*) FILTER (WHERE demo_state = 'ready')::int AS waiting,
       count(*) FILTER (WHERE demo_state = 'approved')::int AS approved, count(*) FILTER (WHERE demo_state = 'sent')::int AS sent,
       count(*) FILTER (WHERE demo_state = 'held')::int AS held, count(*) FILTER (WHERE demo_state = '' AND demo_note LIKE 'Not sent%')::int AS failed FROM company_calls`)).rows[0],
-    hasKey, hasNumber: !!s.fromNumber, fromNumber: s.fromNumber, setUp: isSetUp(s, hasKey), on: s.isOn, warmOnly: s.warmOnly, countries: countryList(s.countries).join(', '),
+    hasKey, hasNumber: !!s.fromNumber, fromNumber: s.fromNumber, setUp: isSetUp(s, hasKey), on: s.isOn, resumeAt: s.resumeAt, warmOnly: s.warmOnly, countries: countryList(s.countries).join(', '),
     callDays: daysOf(s), callHours: hoursText(hoursOf(s)), tries: s.tries, agentName: s.agentName, hookUrl: HOOK_URL, answers: !!s.inboundAgentId, shown: s.showNumber,
     ...fromRow(n), outcomes, days: perDay,
     canCallNow: rows.filter((r) => !blocked(r, history.get(r.id) || [], s, false, now)).length,
@@ -101,7 +101,9 @@ export const switchOn = async (req: Request, res: Response): Promise<void> => {
     const on = req.body?.on === true;
     const s = await getCallSettings();
     if (on && !isSetUp(s, !!(await voiceKey()))) return fail(res, 400, 'Do the three set-up steps first.');
-    await saveCallSettings({ isOn: on });
+    // "off until a day": calling switches itself back on then
+    const until = !on && typeof req.body?.until === 'string' && Date.parse(req.body.until) > Date.now() ? new Date(req.body.until).toISOString() : '';
+    await saveCallSettings({ isOn: on, resumeAt: until });
     if (on) await queueReady();
     else await takeBack();
     res.json({ success: true, data: await state() });
