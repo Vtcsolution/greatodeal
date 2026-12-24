@@ -1272,8 +1272,8 @@ async function makeDemoNow(callId: number, force: boolean, now: Date): Promise<s
     `UPDATE company_calls SET demo_state = 'ready', demo_data = $2, demo_url = $3, demo_note = $4, demo_id = $5, demo_sent_at = NULL, demo_send_at = NULL, updated_at = now() WHERE id = $1`,
     [callId, encryptSecret(JSON.stringify(data)), data.page.slice(0, 300), note, Number(made.id) || null]
   );
-  if (s.demoAuto) {
-    // "send by themselves" is on: no OK needed, it goes out at the company's own time
+  if (s.demoAuto || call.auto_send) {
+    // "send by themselves" is on, or they asked on our website: no OK needed
     const ok = await approveDemo(callId, now);
     return ok ? ok.note : note;
   }
@@ -1282,7 +1282,7 @@ async function makeDemoNow(callId: number, force: boolean, now: Date): Promise<s
   return note;
 }
 
-export interface HandDemo { company: string; email: string; website?: string; contactName?: string; country?: string; city?: string; kind?: string; prompt?: string }
+export interface HandDemo { company: string; email: string; website?: string; contactName?: string; country?: string; city?: string; kind?: string; prompt?: string; autoSend?: boolean }
 
 /**
  * A demo made by hand on the Demos page: the admin types the company, the email the login goes to, its website
@@ -1334,14 +1334,31 @@ export async function createHandDemo(input: HandDemo): Promise<{ id: number; not
     await db().query(`UPDATE companies SET website = CASE WHEN website = '' THEN $2 ELSE website END WHERE id = $1`, [companyId, website]);
   }
   const id = (await db().query(
-    `INSERT INTO company_calls (company_id, status, mode, contact_name, contact_email, demo_brief, demo_note, ended_at)
-     VALUES ($1, 'done', 'demo', $2, $3, $4, $5, now()) RETURNING id`,
+    `INSERT INTO company_calls (company_id, status, mode, contact_name, contact_email, demo_brief, demo_note, ended_at, auto_send)
+     VALUES ($1, 'done', 'demo', $2, $3, $4, $5, now(), $6) RETURNING id`,
     [companyId, String(input.contactName || '').trim().slice(0, 120), email, String(input.prompt || '').trim().slice(0, 5000),
-      website ? 'Being made: reading every page of their website first.' : 'Being made from your prompt (no website to read).']
+      website ? 'Being made: reading every page of their website first.' : 'Being made from your prompt (no website to read).', !!input.autoSend]
   )).rows[0].id as number;
   // made now when the demo maker is running (else by itself within a few minutes); the page shows how it goes
   if (await crmReady()) makeDemo(id).catch(() => undefined);
   return { id, note: website ? `Being made: reading ${website} first, then training the calls, chat and WhatsApp. A few minutes.` : 'Being made from your prompt. A few minutes.' };
+}
+
+/**
+ * Someone wrote to us on the website's contact form: a demo is made for them from their website (or their message)
+ * and emailed at once, with no OK needed. Once per email address in 30 days; nothing when the demo maker is off.
+ */
+export async function demoFromContactForm(input: { fullName?: string; company?: string; email?: string; website?: string; services?: string; message?: string; address?: string }): Promise<{ id: number; note: string } | null> {
+  const email = cleanEmail(String(input.email || ''));
+  if (!email || !(await crmReady())) return null;
+  const recent = await db().query(`SELECT 1 FROM company_calls WHERE lower(contact_email) = $1 AND mode = 'demo' AND created_at > now() - interval '30 days' LIMIT 1`, [email]);
+  if (recent.rows.length) return null;
+  const domain = email.split('@')[1] || '';
+  const fullName = String(input.fullName || '').trim();
+  const company = String(input.company || '').trim() || (!isFreeMailDomain(domain) ? domain.split('.')[0].replace(/[-_]/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase()) : '') || fullName || 'Your business';
+  const asked = [input.services && `Services they asked about: ${String(input.services).slice(0, 300)}.`, input.message && `Their message to us: ${String(input.message).slice(0, 1500)}`]
+    .filter(Boolean).join('\n');
+  return createHandDemo({ company, email, website: String(input.website || ''), contactName: fullName, city: String(input.address || '').slice(0, 80), prompt: asked, autoSend: true });
 }
 
 /** The email as it will go out, for the admin to read before approving. */
@@ -1356,12 +1373,13 @@ export async function demoPreview(callId: number): Promise<{ to: string; subject
 
 /** Step 2. The admin said yes: it gets its time, now when it is a calling hour where the company is, else the next one. */
 export async function approveDemo(callId: number, now: Date = new Date()): Promise<{ note: string; sendAt: string } | null> {
-  const call = (await db().query(`SELECT k.id, k.company_id FROM company_calls k WHERE k.id = $1 AND k.demo_state IN ('ready', 'approved', 'held') AND k.demo_data <> ''`, [callId])).rows[0];
+  const call = (await db().query(`SELECT k.id, k.company_id, k.auto_send FROM company_calls k WHERE k.id = $1 AND k.demo_state IN ('ready', 'approved', 'held') AND k.demo_data <> ''`, [callId])).rows[0];
   const row = call ? await loadCompany(call.company_id) : null;
   if (!call || !row) return null;
   const s = await getCallSettings();
   const zone = timeZoneFor(row.country_code, row.search_lon);
-  const sendAt = nextTime(now, zone, daysOf(s), hoursOf(s));
+  // they wrote to us and are waiting: it goes now, whatever the hour
+  const sendAt = call.auto_send ? now : nextTime(now, zone, daysOf(s), hoursOf(s));
   const note = sendAt.getTime() <= now.getTime() ? 'Approved. It goes out in the next few minutes.' : 'Approved. It goes out at the start of their next good hour.';
   await db().query(`UPDATE company_calls SET demo_state = 'approved', demo_send_at = $2::timestamptz, demo_note = $3, demo_tries = 0, updated_at = now() WHERE id = $1`, [callId, iso(sendAt), note]);
   return { note, sendAt: sendAt.toISOString() };
@@ -1389,7 +1407,7 @@ async function sendDemo(call: any, now: Date): Promise<boolean> {
   }
   const s = await getCallSettings();
   const zone = timeZoneFor(row.country_code, row.search_lon);
-  if (!inWindow(now, zone, daysOf(s), hoursOf(s))) {
+  if (!call.auto_send && !inWindow(now, zone, daysOf(s), hoursOf(s))) {
     // its hour passed while it waited: the next good one
     await db().query('UPDATE company_calls SET demo_send_at = $2::timestamptz WHERE id = $1', [call.id, iso(nextTime(now, zone, daysOf(s), hoursOf(s)))]);
     return false;

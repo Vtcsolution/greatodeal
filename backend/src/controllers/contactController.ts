@@ -3,6 +3,7 @@ import Contact, { LeadStatus } from '../models/ContactModel';
 import { sendContactEmail, sendTrackedEmail, MailboxKey } from '../utils/emailService';
 import { notify } from '../utils/notify';
 import { scheduleNextFollowUp } from '../services/followUpEngine';
+import { demoFromContactForm } from '../services/companyFinder/callAgent';
 
 export const submitContact = async (req: Request, res: Response): Promise<void> => {
   try {
@@ -21,6 +22,8 @@ export const submitContact = async (req: Request, res: Response): Promise<void> 
     ).catch(() => {});
     // Kick off the automated follow-up sequence for this new (cold-by-default) lead
     await scheduleNextFollowUp(contact).catch(err => console.error('Follow-up scheduling error:', err));
+    // their own demo is made from their website and emailed to them, by itself
+    demoFromContactForm({ fullName, company, email, website, services, message, address }).catch((err) => console.error('Form demo error:', err?.message || err));
     res.status(201).json({ success: true, message: 'Message sent successfully', data: contact });
   } catch (error) {
     res.status(500).json({ success: false, message: 'Error submitting contact', error });

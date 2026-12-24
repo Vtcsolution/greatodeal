@@ -501,6 +501,35 @@ test('AI call agent', async (t) => {
     assert.ok(g.note.includes('from your prompt'));
   });
 
+  await t.test('a message on our website contact form: a demo is made and emailed at once, any hour, once per email', async () => {
+    const { demoFromContactForm, demoTick, forgetEngine } = require('../callAgent');
+    const made: any[] = [];
+    (outside as any).crm = async (method: string, path: string, body?: any) => {
+      if (path === '/ping') return { ok: true, chat: true };
+      if (path === '/demo') {
+        made.push(body);
+        return { ok: true, id: 78, link: 'https://crm.example/go/form', login: 'https://crm.example/login', page: 'https://crm.example/c/brightsmile', email: body.email, password: 'form-pass-1', days: 30, site: { pages: 3 } };
+      }
+      return { ok: true, events: [] };
+    };
+    forgetEngine();
+    const before = mails.length;
+    const r = await demoFromContactForm({ fullName: 'Sara Khan', email: 'sara@brightsmile.example', services: 'AI receptionist', message: 'We miss calls at lunch.' });
+    assert.ok(r && r.id);
+    await new Promise((done) => setTimeout(done, 80));
+    assert.equal(made.length, 1);
+    assert.equal(made[0].website, 'https://brightsmile.example');
+    assert.equal(made[0].name, 'Brightsmile');
+    assert.ok(made[0].brief.includes('We miss calls at lunch.'));
+    const LATER = new Date(Date.now() + 7 * 86_400_000);
+    await demoTick(LATER);
+    const row = await one('SELECT demo_state, auto_send FROM company_calls WHERE id = $1', [r.id]);
+    assert.deepEqual([row.demo_state, row.auto_send], ['sent', true]);
+    assert.equal(mails.length, before + 1);
+    assert.equal(mails[mails.length - 1].to, 'sara@brightsmile.example');
+    assert.equal(await demoFromContactForm({ email: 'SARA@brightsmile.example', message: 'again' }), null, 'once per email in 30 days');
+  });
+
   await t.test('switched off until a day: calling switches itself back on then, once', async () => {
     const { callTick } = await import('../callAgent');
     await saveCallSettings({ isOn: false, resumeAt: new Date(Date.now() + 86_400_000).toISOString() });

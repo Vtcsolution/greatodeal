@@ -664,6 +664,11 @@ const MIGRATIONS: Array<{ id: string; statements: string[] }> = [
       `ALTER TABLE companies ADD COLUMN bounce_reason TEXT NOT NULL DEFAULT ''`,
     ],
   },
+  {
+    // a demo asked for on our website's contact form: made and emailed at once, no OK and no calling hours
+    id: '021_form_demos',
+    statements: [`ALTER TABLE company_calls ADD COLUMN auto_send BOOLEAN NOT NULL DEFAULT false`],
+  },
 ];
 
 let ready: Promise<void> | null = null;
