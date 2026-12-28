@@ -71,6 +71,9 @@ export default function MailboxPage() {
   const { notifications } = useNotifications();
   const [reader, setReader] = useState<ReaderStatus | null>(null);
   const [checking, setChecking] = useState(false);
+  const [replyOpen, setReplyOpen] = useState(false);
+  const [replyText, setReplyText] = useState('');
+  const [replyState, setReplyState] = useState<'' | 'sending' | 'sent' | 'error'>('');
 
   const loadReader = useCallback(() => {
     mailboxApi.status().then(res => setReader(res.data.data || null)).catch(() => {});
@@ -125,6 +128,7 @@ export default function MailboxPage() {
     try {
       const res = await mailboxApi.getMessage(m._id);
       setSelected(res.data.data);
+      setReplyOpen(false); setReplyText(''); setReplyState('');
       setMessages(prev => prev.map(x => (x._id === m._id ? { ...x, read: true } : x)));
       loadCounts();
     } catch (err) { console.error(err); }
@@ -137,6 +141,16 @@ export default function MailboxPage() {
       setSelected(null);
       loadCounts();
     } catch (err) { console.error(err); }
+  };
+
+  const sendReply = async () => {
+    if (!selected || !replyText.trim()) return;
+    setReplyState('sending');
+    try {
+      await mailboxApi.reply(selected._id, replyText);
+      setReplyState('sent'); setReplyText(''); setReplyOpen(false);
+      loadCounts();
+    } catch (err) { console.error(err); setReplyState('error'); }
   };
 
   const remove = async (m: MailMessage) => {
@@ -254,6 +268,9 @@ export default function MailboxPage() {
                   </div>
                 </div>
                 <div className="flex gap-2 mt-3">
+                  {(folder === 'inbox' || folder === 'spam') && (
+                    <button onClick={() => { setReplyOpen(o => !o); setReplyState(''); }} className="text-xs px-3 py-1.5 rounded-lg bg-[#6EE7B7]/10 text-[#6EE7B7] hover:bg-[#6EE7B7]/20 transition-all">Reply</button>
+                  )}
                   {folder !== 'trash' && (
                     <button onClick={() => moveTo(selected, 'trash')} className="text-xs px-3 py-1.5 rounded-lg bg-white/5 text-white/50 hover:text-white transition-all">Move to Trash</button>
                   )}
@@ -264,6 +281,20 @@ export default function MailboxPage() {
                     <button onClick={() => remove(selected)} className="text-xs px-3 py-1.5 rounded-lg bg-red-500/10 text-red-400 hover:bg-red-500/20 transition-all">Delete Permanently</button>
                   )}
                 </div>
+                {replyState === 'sent' && <p className="text-xs text-[#6EE7B7] mt-2">Reply sent. It will show in Sent after the next check.</p>}
+                {replyOpen && (
+                  <div className="mt-3">
+                    <p className="text-xs text-white/40 mb-1">To {selected.from} · same thread</p>
+                    <textarea value={replyText} onChange={e => setReplyText(e.target.value)} rows={8} placeholder="Write your reply"
+                      className="w-full bg-[#0d0d0d] border border-white/10 rounded-lg p-3 text-sm text-white focus:outline-none focus:border-[#6EE7B7]" />
+                    <div className="flex items-center gap-2 mt-2">
+                      <button onClick={sendReply} disabled={replyState === 'sending' || !replyText.trim()}
+                        className="text-xs px-4 py-1.5 rounded-lg bg-[#6EE7B7] text-black font-semibold disabled:opacity-50">{replyState === 'sending' ? 'Sending' : 'Send reply'}</button>
+                      <button onClick={() => setReplyOpen(false)} className="text-xs px-3 py-1.5 rounded-lg bg-white/5 text-white/50 hover:text-white">Cancel</button>
+                      {replyState === 'error' && <span className="text-xs text-red-400">Could not send. Try again.</span>}
+                    </div>
+                  </div>
+                )}
               </div>
               <div className="p-4 sm:p-6 flex-1 overflow-y-auto">
                 {selected.htmlBody ? (

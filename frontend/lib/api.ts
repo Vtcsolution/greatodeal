@@ -93,6 +93,7 @@ export const mailboxApi = {
   getMessage: (id: string) => api.get(`/mailbox/message/${id}`),
   moveMessage: (id: string, folder: string) => api.put(`/mailbox/message/${id}/move`, { folder }),
   deleteMessage: (id: string) => api.delete(`/mailbox/message/${id}`),
+  reply: (id: string, body: string) => api.post(`/mailbox/message/${id}/reply`, { body }),
 };
 
 export const chatApi = {
