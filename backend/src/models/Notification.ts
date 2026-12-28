@@ -6,7 +6,8 @@ export type NotificationType =
   | 'email_replied'
   | 'followup_sent'
   | 'new_mail'
-  | 'partnership_lead';
+  | 'partnership_lead'
+  | 'contact_shared';
 
 export interface INotification extends Document {
   type: NotificationType;
@@ -21,7 +22,7 @@ export interface INotification extends Document {
 const NotificationSchema = new Schema<INotification>({
   type: {
     type: String,
-    enum: ['new_lead', 'email_opened', 'email_replied', 'followup_sent', 'new_mail', 'partnership_lead'],
+    enum: ['new_lead', 'email_opened', 'email_replied', 'followup_sent', 'new_mail', 'partnership_lead', 'contact_shared'],
     required: true,
     index: true,
   },

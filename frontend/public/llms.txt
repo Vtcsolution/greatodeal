@@ -37,6 +37,9 @@
   - [RAG vs Fine-Tuning](https://greatodeal.com/guides/rag-vs-fine-tuning)
   - [Agentic AI vs Generative AI](https://greatodeal.com/guides/agentic-ai-vs-generative-ai)
   - [How to Choose an AI Development Company](https://greatodeal.com/guides/how-to-choose-an-ai-development-company)
+  - [AI Receptionist for Real Estate Agencies in Dubai and the UAE](https://greatodeal.com/guides/ai-receptionist-real-estate-dubai)
+  - [AI Call Agent for Clinics in the UAE](https://greatodeal.com/guides/ai-call-agent-clinics-uae)
+  - [WhatsApp AI Chatbot for Businesses in the UAE](https://greatodeal.com/guides/whatsapp-ai-chatbot-uae)
 - [Industries](https://greatodeal.com/industries): The 8 sectors Greatodeal serves — Government, Healthcare, Fintech, Green Tech, Real Estate, AI Automation, Business Services, E-Commerce — each with its own dedicated page covering that sector's challenges, solutions, and compliance requirements.
 - [Work](https://greatodeal.com/work): Case studies of AI automation, CRM, and AI agent projects Greatodeal has delivered for real clients, including an AI-powered lead-generation CRM, a government contracting SaaS platform, and an AI/human hybrid consultation platform.
 - [Pricing](https://greatodeal.com/pricing): Pricing tiers for websites, AI agents, and custom software development.

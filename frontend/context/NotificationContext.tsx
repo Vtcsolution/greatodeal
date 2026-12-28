@@ -70,7 +70,10 @@ export function NotificationProvider({ children }: { children: ReactNode }) {
       setNotifications(prev => [payload, ...prev].slice(0, 100));
       setUnreadCount(prev => prev + 1);
       setRingTick(prev => prev + 1);
-      if (initialized.current) playDing();
+      if (initialized.current) {
+        playDing();
+        if (payload.type === 'contact_shared') { setTimeout(playDing, 450); setTimeout(playDing, 900); } // a hot lead: three rings
+      }
     };
 
     socket.on('connect', onConnect);

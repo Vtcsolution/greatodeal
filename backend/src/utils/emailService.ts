@@ -3,6 +3,7 @@ import { ImapFlow } from 'imapflow';
 import { v4 as uuidv4 } from 'uuid';
 import EmailLog, { EmailLogType } from '../models/EmailLog';
 import { Types } from 'mongoose';
+import { isOutside, ourWhatsapp, withWhatsapp } from './whatsappLine';
 
 // No TS types ship for this nodemailer submodule — it's the standard way to
 // build a raw MIME message without actually sending it, needed below to save
@@ -34,7 +35,10 @@ function buildTransporter(user: string, pass: string): nodemailer.Transporter {
     port,
     secure: port === 465,
     auth: { user, pass },
-    tls: { rejectUnauthorized: false },
+    // Verify the mail server's TLS certificate (the default). Turning this off
+    // would let a network attacker present any certificate and capture the
+    // mailbox password; Hostinger-style hosts have valid certificates.
+    tls: { rejectUnauthorized: true },
   });
 }
 
@@ -129,7 +133,9 @@ async function saveCopyToSent(options: nodemailer.SendMailOptions, from?: Mailbo
 
 async function sendMail(options: nodemailer.SendMailOptions, from?: MailboxKey): Promise<string | undefined> {
   const mailbox = resolveMailbox(from);
-  const finalOptions = { ...options, from: options.from || `"${mailbox.label}" <${mailbox.address}>` };
+  // anyone outside Greatodeal: our WhatsApp number at the end of the email
+  const withLine = isOutside(options.to) ? withWhatsapp(options, await ourWhatsapp()) : options;
+  const finalOptions = { ...withLine, from: options.from || `"${mailbox.label}" <${mailbox.address}>` };
 
   if (isDev) {
     console.log('\n📧 [DEV] Email not sent — logged instead:');
@@ -174,6 +180,24 @@ export const sendContactEmail = async (data: {
       </div>
     `,
   });
+};
+
+/**
+ * A plain email with no signature block and no tracking of its own, sent
+ * through the same mailbox and transporter as everything else. Used by "Find
+ * companies", which builds its own short text, footer and tracking.
+ */
+export const sendPlainEmail = async (options: {
+  to: string;
+  subject: string;
+  html: string;
+  text?: string;
+  headers?: Record<string, string>;
+  inReplyTo?: string;
+  from?: MailboxKey;
+}): Promise<string | undefined> => {
+  const { from, inReplyTo, ...mail } = options;
+  return sendMail(inReplyTo ? { ...mail, inReplyTo: `<${inReplyTo}>`, references: `<${inReplyTo}>` } : mail, from);
 };
 
 export const sendReplyEmail = async (to: string, subject: string, htmlContent: string, from?: MailboxKey): Promise<void> => {

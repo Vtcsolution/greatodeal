@@ -1,5 +1,5 @@
-import mongoose from 'mongoose';
 import dotenv from 'dotenv';
+import connectDB, { closeDB } from './config/db';
 import FollowUpTemplate from './models/FollowUpTemplate';
 
 dotenv.config();
@@ -85,11 +85,7 @@ const templates = [
 ];
 
 async function seed() {
-  const uri = process.env.MONGO_URI as string;
-  if (!uri) { console.error('MONGO_URI not set'); process.exit(1); }
-
-  await mongoose.connect(uri);
-  console.log('Connected to MongoDB');
+  await connectDB();
 
   for (const t of templates) {
     await FollowUpTemplate.findOneAndUpdate(
@@ -101,7 +97,7 @@ async function seed() {
   }
 
   console.log('Follow-up templates seeded successfully!');
-  await mongoose.disconnect();
+  await closeDB();
 }
 
 seed().catch(err => { console.error(err); process.exit(1); });

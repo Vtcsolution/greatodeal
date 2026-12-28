@@ -86,11 +86,14 @@ export const followUpApi = {
 };
 
 export const mailboxApi = {
+  status: () => api.get('/mailbox/status'),
+  check: () => api.post('/mailbox/check'),
   getFolderCounts: () => api.get('/mailbox/folders'),
   getFolderMessages: (folder: string, params?: Record<string, unknown>) => api.get(`/mailbox/folders/${folder}`, { params }),
   getMessage: (id: string) => api.get(`/mailbox/message/${id}`),
   moveMessage: (id: string, folder: string) => api.put(`/mailbox/message/${id}/move`, { folder }),
   deleteMessage: (id: string) => api.delete(`/mailbox/message/${id}`),
+  reply: (id: string, body: string) => api.post(`/mailbox/message/${id}/reply`, { body }),
 };
 
 export const chatApi = {
@@ -138,6 +141,122 @@ export const leadFinderApi = {
   search: (keyword: string, location: string) => api.post('/lead-finder/search', { keyword, location }),
   import: (data: Record<string, unknown>) => api.post('/lead-finder/import', data),
   getProspects: () => api.get('/lead-finder/prospects'),
+};
+
+export const linkedinDmApi = {
+  state: () => api.get('/linkedin-dms'),
+  saveSettings: (data: Record<string, unknown>) => api.put('/linkedin-dms/settings', data),
+  connect: () => api.post('/linkedin-dms/connect'),
+  findAccount: () => api.post('/linkedin-dms/account'),
+  check: () => api.post('/linkedin-dms/check'),
+  sendNow: (id: number) => api.post(`/linkedin-dms/replies/${id}/send`),
+  edit: (id: number, text: string) => api.put(`/linkedin-dms/replies/${id}`, { text }),
+  hold: (id: number) => api.post(`/linkedin-dms/replies/${id}/hold`),
+  skip: (id: number) => api.post(`/linkedin-dms/replies/${id}/skip`),
+  redraft: (id: number) => api.post(`/linkedin-dms/replies/${id}/redraft`),
+  setChat: (chatId: string, data: { paused?: boolean; stage?: string }) => api.put(`/linkedin-dms/chats/${encodeURIComponent(chatId)}`, data),
+};
+
+export const growthApi = {
+  overview: () => api.get('/growth'),
+  saveWeek: (start: string, data: Record<string, number | string>) => api.put(`/growth/weeks/${start}`, data),
+  saveTargets: (data: Record<string, number>) => api.put('/growth/targets', data),
+  saveChecks: (checks: string[]) => api.put('/growth/checks', { checks }),
+  restart: () => api.post('/growth/restart'),
+};
+
+export const closingApi = {
+  overview: () => api.get('/closing'),
+  saveSettings: (data: { isOn?: boolean; pilotPlan?: string; pilotDays?: number }) => api.put('/closing/settings', data),
+  newToken: () => api.post('/closing/token'),
+  savePayLinks: (links: Record<string, string>) => api.put('/closing/paylinks', links),
+  startPilot: (id: number, plan?: string) => api.post(`/closing/deals/${id}/pilot`, { plan }),
+  markPaid: (id: number, data: { amount: number; currency: string; plan?: string }) => api.post(`/closing/deals/${id}/paid`, data),
+  setStage: (id: number, stage: 'lost' | 'demo') => api.put(`/closing/deals/${id}/stage`, { stage }),
+  saveOutreach: (data: Record<string, unknown>) => api.put('/closing/outreach', data),
+  setAll: (on: boolean) => api.put('/closing/auto', { on }),
+};
+
+export const hiringApi = {
+  overview: () => api.get('/hiring'),
+  saveSettings: (data: { addresses?: string; mailboxUser?: string; mailboxPass?: string; forgetLogin?: boolean }) => api.put('/hiring/settings', data),
+  check: () => api.post('/hiring/check'),
+  applicants: (jobId: number) => api.get(`/hiring/jobs/${jobId}/applicants`),
+  addJob: (data: { title: string; description: string; since?: string }) => api.post('/hiring/jobs', data),
+  saveJob: (id: number, data: { title?: string; description?: string; open?: boolean; since?: string }) => api.put(`/hiring/jobs/${id}`, data),
+  update: (id: number, data: { status?: string; notes?: string }) => api.put(`/hiring/applicants/${id}`, data),
+  rankAgain: (id: number) => api.post(`/hiring/applicants/${id}/rank`),
+  file: (id: number) => api.get(`/hiring/files/${id}`, { responseType: 'blob' }),
+};
+
+export const companyFinderApi = {
+  getOptions: () => api.get('/companies/options'),
+  saveKey: (source: string, key: string) => api.put(`/companies/keys/${source}`, { key }),
+  removeKey: (source: string) => api.delete(`/companies/keys/${source}`),
+  startSearch: (data: Record<string, unknown>) => api.post('/companies/searches', data),
+  getSearch: (id: string) => api.get(`/companies/searches/${id}`),
+  list: (params: Record<string, unknown>) => api.get('/companies', { params }),
+  setPutAside: (id: string, putAside: boolean) => api.put(`/companies/${id}/put-aside`, { putAside }),
+  remove: (id: string) => api.delete(`/companies/${id}`),
+  getSettings: () => api.get('/companies/settings'),
+  saveSettings: (data: Record<string, unknown>) => api.put('/companies/settings', data),
+  preview: (id: string, kind: 'first' | 'followup' = 'first') => api.get(`/companies/${id}/preview`, { params: { kind } }),
+  sendTest: (id: string, kind: 'first' | 'followup' = 'first') => api.post(`/companies/${id}/test`, { kind }),
+  send: (data: { ids: string[]; mode: 'now' | 'at' | 'best'; at?: string; followUp: boolean }) => api.post('/companies/send', data),
+  cancelSend: (ids: string[]) => api.post('/companies/cancel', { ids }),
+  listEmailed: (params: Record<string, unknown>) => api.get('/companies/emailed', { params }),
+  setResult: (id: string, result: string) => api.put(`/companies/${id}/result`, { result }),
+  deals: () => api.get('/companies/deals'),
+  hotContacts: () => api.get('/companies/deals/hot'),
+  contactDone: (source: 'company' | 'linkedin', id: string) => api.post('/companies/deals/contacted', { source, id }),
+  saveDealSettings: (data: Record<string, unknown>) => api.put('/companies/deals/settings', data),
+  sendAnswer: (id: number, data: { to?: string; subject?: string; body?: string }) => api.post(`/companies/deals/answers/${id}/send`, data),
+  skipAnswer: (id: number) => api.post(`/companies/deals/answers/${id}/skip`),
+  holdAnswer: (id: number) => api.post(`/companies/deals/answers/${id}/hold`),
+  redraftAnswer: (id: number) => api.post(`/companies/deals/answers/${id}/redraft`),
+  callNow: (companyId: number) => api.post(`/companies/deals/companies/${companyId}/call`),
+  retryFollowUp: (id: string) => api.post(`/companies/${id}/retry-follow-up`),
+  setAutopilot: (on: boolean) => api.put('/companies/autopilot', { on }),
+  addPlace: (data: Record<string, unknown>) => api.post('/companies/autopilot/places', data),
+  removePlace: (placeId: string) => api.delete(`/companies/autopilot/places/${placeId}`),
+  searchPlaceAgain: (placeId: string) => api.post(`/companies/autopilot/places/${placeId}/search-again`),
+  getCounts: () => api.get('/companies/counts'),
+  mail: (id: string) => api.get(`/companies/${id}/mail`),
+  sendMail: (id: string, data: { to: string; subject: string; body: string }) => api.post(`/companies/${id}/mail`, data),
+  geo: (params: { country?: string; state?: string }) => api.get('/companies/geo', { params }),
+  edit: (id: string, data: { name: string; email: string; phone: string; whatsapp: string }) => api.put(`/companies/${id}`, data),
+  readAgain: (id: string) => api.post(`/companies/${id}/read-again`),
+  setWhatsappSent: (id: string, sent: boolean) => api.put(`/companies/${id}/whatsapp-sent`, { sent }),
+  addByHand: (data: { website: string; country: string; email: string; name: string }) => api.post('/companies/add', data),
+  clearNotEmailed: () => api.post('/companies/clear'),
+  sendNext: (count: number, followUp: boolean) => api.post('/companies/send-next', { count, followUp }),
+};
+
+export const callAgentApi = {
+  state: () => api.get('/calls'),
+  saveKeys: (data: { key?: string; number?: string; telnyxKey?: string; telnyxNumber?: string; line?: 'auto' | 'telnyx' | 'retell' }) => api.put('/calls/keys', data),
+  setSwitch: (on: boolean, until?: string) => api.put('/calls/switch', { on, until }),
+  saveOptions: (data: Record<string, unknown>) => api.put('/calls/options', data),
+  setup: () => api.post('/calls/setup'),
+  test: (phone: string, companyId?: string, line?: 'telnyx' | 'retell') => api.post('/calls/test', { phone, companyId, line }),
+  companies: (q: string) => api.get('/calls/companies', { params: { q } }),
+  call: (companyId: string, when: 'now' | 'best') => api.post('/calls/call', { companyId, when }),
+  cancel: (id: string) => api.post(`/calls/${id}/cancel`),
+  sendInfo: (id: string) => api.post(`/calls/${id}/info`),
+  sendDemo: (id: string) => api.post(`/calls/${id}/demo`, undefined, { timeout: 200000 }),
+  demoPreview: (id: string) => api.get(`/calls/${id}/demo`),
+  approveDemo: (id: string) => api.post(`/calls/${id}/demo/approve`),
+  approveAllDemos: () => api.post('/calls/demos/approve-all'),
+  newDemo: (data: { company: string; email: string; website?: string; contactName?: string; country?: string; city?: string; kind?: string; prompt?: string }) => api.post('/calls/demos/new', data),
+  holdDemo: (id: string) => api.post(`/calls/${id}/demo/hold`),
+  demoTraining: (id: string) => api.get(`/calls/${id}/demo/train`),
+  saveDemoTraining: (id: string, brief: string) => api.put(`/calls/${id}/demo/train`, { brief }),
+  openDemo: (id: string) => api.post(`/calls/${id}/demo/open`),
+  saveEngine: (data: { chatKey?: string; voicePublicKey?: string; auto?: boolean }) => api.put('/calls/engine', data),
+  setUpEngineVoice: () => api.post('/calls/engine/voice', undefined, { timeout: 200000 }),
+  saveCrm: (data: { url?: string; key?: string }) => api.put('/calls/crm', data),
+  list: (params: Record<string, unknown>) => api.get('/calls/list', { params }),
+  publicNumber: () => api.get('/calls/number'),
 };
 
 export const pageContentApi = {

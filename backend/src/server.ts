@@ -28,6 +28,14 @@ import portfolioRoutes from './routes/portfolioRoutes';
 import pricingRoutes from './routes/pricingRoutes';
 import linkedinRoutes from './routes/linkedinRoutes';
 import pageContentRoutes from './routes/pageContentRoutes';
+import companyFinderRoutes from './routes/companyFinderRoutes';
+import companyMailRoutes from './routes/companyMailRoutes';
+import callAgentRoutes, { callHookRouter } from './routes/callAgentRoutes';
+import hiringRoutes from './routes/hiringRoutes';
+import linkedinDmRoutes from './routes/linkedinDmRoutes';
+import growthRoutes from './routes/growthRoutes';
+import closingRoutes from './routes/closingRoutes';
+import { startCompanyFinderWorkers } from './services/companyFinder/workers';
 import { initSocket } from './utils/socket';
 import { startFollowUpCron } from './services/followUpEngine';
 import { startImapPolling } from './services/imapService';
@@ -42,10 +50,13 @@ connectDB().then(() => ensureBlogSlugs()).catch(err => console.error('ensureBlog
 
 app.use(helmet({ crossOriginResourcePolicy: { policy: 'cross-origin' } }));
 app.use(cors({ origin: process.env.CLIENT_URL || 'http://localhost:3000', credentials: true }));
+// The voice platform's messages about calls: signed, so they are read as raw bytes, before the JSON reader and the rate limit.
+app.use('/api/calls/hook', express.raw({ type: '*/*', limit: '5mb' }), callHookRouter);
 app.use(express.json({ limit: '10mb' }));
 app.use(express.urlencoded({ extended: true, limit: '10mb' }));
 
-const limiter = rateLimit({ windowMs: 15 * 60 * 1000, max: 200 });
+// Reading is allowed often (the admin pages refresh themselves every few seconds, in several tabs); writing stays tight.
+const limiter = rateLimit({ windowMs: 15 * 60 * 1000, max: (req) => (req.method === 'GET' ? 3000 : 200) });
 app.use('/api/', limiter);
 
 app.use('/uploads', express.static(path.join(__dirname, '../uploads')));
@@ -67,6 +78,13 @@ app.use('/api/portfolio', portfolioRoutes);
 app.use('/api/pricing', pricingRoutes);
 app.use('/api/linkedin', linkedinRoutes);
 app.use('/api/page-content', pageContentRoutes);
+app.use('/api/companies', companyFinderRoutes);
+app.use('/api/company-mail', companyMailRoutes);
+app.use('/api/calls', callAgentRoutes);
+app.use('/api/hiring', hiringRoutes);
+app.use('/api/linkedin-dms', linkedinDmRoutes);
+app.use('/api/growth', growthRoutes);
+app.use('/api/closing', closingRoutes);
 
 app.get('/api/health', (_req, res) => res.json({ status: 'OK', message: 'Greatodeal API running' }));
 
@@ -88,6 +106,7 @@ const server = httpServer.listen(PORT, () => {
   console.log(`🚀 Greatodeal Backend API running on port ${PORT}`);
   startFollowUpCron();
   startImapPolling();
+  startCompanyFinderWorkers();
 });
 
 server.on('error', (err: NodeJS.ErrnoException) => {

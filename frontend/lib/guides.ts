@@ -468,6 +468,171 @@ export const guides: Guide[] = [
     published: '2026-12-08',
     updated: '2026-12-08',
   },
+  {
+    slug: 'ai-receptionist-real-estate-dubai',
+    name: 'AI Receptionist for Real Estate',
+    title: 'AI Receptionist for Real Estate Agencies in Dubai and the UAE',
+    metaTitle: 'AI Receptionist for Real Estate in Dubai and the UAE',
+    metaDescription: 'How an AI receptionist answers property calls, WhatsApp and website chat day and night, qualifies buyers and tenants, books viewings, and hands hot leads to your agents.',
+    keywords: [
+      'AI receptionist real estate Dubai', 'AI call agent real estate UAE', 'real estate chatbot Dubai',
+      'AI assistant for property agency', 'WhatsApp AI real estate UAE', 'answer property enquiries after hours',
+    ],
+    answer: 'An AI receptionist for a real estate agency answers every call, WhatsApp message and website chat in seconds, day and night, in the caller\'s language. It is trained on your own listings and website, so it can answer questions about areas, prices and availability, ask the qualifying questions your agents would ask (budget, area, timing, buying or renting), book viewings, and send each lead to the right agent with a short summary. Your agents spend their time on viewings and closing, not on repeat questions.',
+    sections: [
+      {
+        heading: 'Why property agencies lose leads',
+        paragraphs: ['Property enquiries are valuable and time-sensitive. Buyers and tenants often contact several agencies at once, in the evening or at weekends, and many go with the first one that answers properly.'],
+        bullets: [
+          'Calls come in while agents are at viewings or with clients',
+          'Portal and WhatsApp enquiries arrive late at night and wait until the morning',
+          'The same questions about price, service charges and availability take hours of agent time',
+          'Leads are written on paper or in chats and never followed up',
+        ],
+      },
+      {
+        heading: 'What the AI receptionist does',
+        bullets: [
+          'Answers phone calls, WhatsApp and website chat in seconds, 24/7',
+          'Speaks the caller\'s language, including English and Arabic',
+          'Answers from your own website and listings, and says when a person needs to confirm',
+          'Asks qualifying questions: budget, area, bedrooms, move-in date, cash or mortgage',
+          'Books viewings and call-backs into your calendar',
+          'Sends every lead to your CRM with a short summary, and alerts the agent',
+        ],
+      },
+      {
+        heading: 'How it fits your team',
+        table: {
+          headers: ['Task', 'AI receptionist', 'Your agents'],
+          rows: [
+            ['First answer to a new enquiry', 'In seconds, any hour', 'Only when free'],
+            ['Repeat questions (price, size, service charge)', 'Handles them', 'Freed from them'],
+            ['Qualifying the lead', 'Asks the standard questions', 'Get a ready summary'],
+            ['Viewings and negotiation', 'Books the slot', 'Do the viewing and close'],
+          ],
+        },
+      },
+      {
+        heading: 'See it first with a free demo',
+        paragraphs: ['Greatodeal builds a demo from your agency\'s own website, so you can call it and hear it answer as your business before deciding anything. If you like it, a short pilot on your real number or website shows how many enquiries it handles in a normal week.'],
+      },
+    ],
+    faqs: [
+      { question: 'Will callers know they are talking to an AI?', answer: 'It introduces itself by name for your agency, and if anyone asks whether it is an AI it answers honestly. It can hand the conversation to a person at any time.' },
+      { question: 'Can it answer in Arabic?', answer: 'Yes. It answers in the language the caller uses, including English and Arabic.' },
+      { question: 'Does it work with property portals and WhatsApp?', answer: 'It answers your phone line, your website chat and your WhatsApp Business number. Enquiries from portals that arrive by call, email or WhatsApp reach it the same way.' },
+      { question: 'What if it does not know the answer?', answer: 'It does not guess. It takes the caller\'s details and question, says an agent will confirm, and sends it to your team.' },
+    ],
+    relatedServices: ['ai-voice-agents', 'ai-chatbot-development', 'ai-agent-development'],
+    published: '2026-12-22',
+    updated: '2026-12-22',
+  },
+  {
+    slug: 'ai-call-agent-clinics-uae',
+    name: 'AI Call Agent for Clinics',
+    title: 'AI Call Agent for Clinics in the UAE',
+    metaTitle: 'AI Call Agent for Clinics in the UAE: Bookings Day and Night',
+    metaDescription: 'How an AI call agent books, moves and reminds clinic appointments by phone, WhatsApp and website chat, answers common questions, and leaves medical decisions to your staff.',
+    keywords: [
+      'AI call agent clinic UAE', 'AI receptionist clinic Dubai', 'clinic appointment booking AI',
+      'medical clinic chatbot UAE', 'dental clinic AI receptionist', 'reduce missed calls clinic',
+    ],
+    answer: 'An AI call agent for a clinic answers the phone, WhatsApp and website chat at any hour, books and moves appointments, sends reminders, and answers the common questions about services, doctors, timings, location and insurance from your own information. It does not give medical advice: anything clinical is passed to your staff. The result is fewer missed calls, fewer no-shows and a front desk that can focus on the patients in the room.',
+    sections: [
+      {
+        heading: 'The front-desk problem',
+        paragraphs: ['Clinic phones ring most when the front desk is busiest. Every missed call can be a patient who books somewhere else.'],
+        bullets: [
+          'Staff are checking patients in while the phone rings',
+          'Evening and weekend calls go to voicemail',
+          'Appointment changes and cancellations take many calls',
+          'No-shows leave empty slots that could have been filled',
+        ],
+      },
+      {
+        heading: 'What the AI call agent handles',
+        bullets: [
+          'New bookings, changes and cancellations, by phone, WhatsApp or chat',
+          'Reminders before the appointment, so fewer patients forget',
+          'Questions about services, doctors, opening hours, location and accepted insurance',
+          'Answers in the patient\'s language, including English and Arabic',
+          'Every conversation saved in your dashboard, with an alert for anything urgent',
+        ],
+      },
+      {
+        heading: 'What it does not do',
+        paragraphs: ['It never diagnoses or gives medical advice. When a patient describes symptoms or asks a clinical question, it takes their details and passes them to your staff straight away, and tells anyone in an emergency to call emergency services.'],
+      },
+      {
+        heading: 'See it first with a free demo',
+        paragraphs: ['Greatodeal builds a demo from your clinic\'s own website, so you can call it and hear how it answers your patients. A short pilot on your real number then shows how many calls it handles outside busy hours.'],
+      },
+    ],
+    faqs: [
+      { question: 'Can it book directly into our system?', answer: 'It can book into its own built-in calendar and CRM, and it can be connected to many booking systems. We check your system during the demo.' },
+      { question: 'Is patient information kept private?', answer: 'Conversations are stored in your own dashboard and used only to run your clinic\'s assistant. We agree the data rules with you before going live.' },
+      { question: 'Can patients still reach a person?', answer: 'Yes. Callers can ask for a person at any time, and urgent or clinical questions are passed to your staff.' },
+      { question: 'Does it work for dental and beauty clinics too?', answer: 'Yes. It is trained on each clinic\'s own services, so it works for medical, dental, physiotherapy and aesthetic clinics alike.' },
+    ],
+    relatedServices: ['ai-voice-agents', 'ai-chatbot-development', 'ai-agent-development'],
+    published: '2026-12-22',
+    updated: '2026-12-22',
+  },
+  {
+    slug: 'whatsapp-ai-chatbot-uae',
+    name: 'WhatsApp AI Chatbot',
+    title: 'WhatsApp AI Chatbot for Businesses in the UAE',
+    metaTitle: 'WhatsApp AI Chatbot for UAE Businesses: Answer Every Message',
+    metaDescription: 'How a WhatsApp AI chatbot trained on your website answers customers in seconds, takes bookings and orders, and passes hot leads to your team, in English and Arabic.',
+    keywords: [
+      'WhatsApp AI chatbot UAE', 'WhatsApp chatbot Dubai', 'WhatsApp business automation UAE',
+      'AI WhatsApp assistant', 'WhatsApp customer service AI', 'WhatsApp booking bot',
+    ],
+    answer: 'A WhatsApp AI chatbot answers every message on your WhatsApp Business number in seconds, day and night. Trained on your own website, prices and services, it answers questions in the customer\'s language, takes bookings, orders and enquiries, and sends each lead to your team with a summary. In the UAE, where many customers prefer WhatsApp to calls and email, it means no message waits for hours and no customer goes to a competitor because nobody answered.',
+    sections: [
+      {
+        heading: 'Why WhatsApp matters for UAE businesses',
+        paragraphs: ['For many customers, WhatsApp is the first and easiest way to contact a business. The difficulty is keeping up: messages arrive all day and night, and a slow answer often means a lost sale.'],
+      },
+      {
+        heading: 'What the chatbot does',
+        bullets: [
+          'Answers in seconds, at any hour, in English, Arabic and other languages',
+          'Uses your own website, price list and policies, not generic answers',
+          'Takes bookings, orders and call-back requests',
+          'Asks the questions your team needs (what, when, where, budget)',
+          'Hands the chat to a person when the customer asks or when it is unsure',
+          'Saves every conversation and lead in your dashboard',
+        ],
+      },
+      {
+        heading: 'The same assistant on every channel',
+        paragraphs: ['The WhatsApp chatbot can be the same assistant that answers your phone calls and your website chat, so customers get the same answers wherever they contact you, and your team sees every conversation in one place.'],
+      },
+      {
+        heading: 'What you need to start',
+        bullets: [
+          'A WhatsApp Business number (we help you set up the official WhatsApp Business platform)',
+          'Your website, or a short document with your services, prices and hours',
+          'A person on your team to receive the leads and handovers',
+        ],
+      },
+      {
+        heading: 'See it first with a free demo',
+        paragraphs: ['Greatodeal builds a demo from your website so you can chat with it and see how it answers as your business, before any setup.'],
+      },
+    ],
+    faqs: [
+      { question: 'Is this allowed by WhatsApp?', answer: 'Yes, when it runs on the official WhatsApp Business platform and follows its rules, such as answering customers who message you and using approved templates for messages you start.' },
+      { question: 'Can it send messages to customers first?', answer: 'It can send approved template messages, such as booking reminders, to customers who have agreed to hear from you. It is not a tool for bulk unsolicited messages.' },
+      { question: 'What happens when it cannot answer?', answer: 'It tells the customer a team member will reply, and alerts your team with the conversation so far.' },
+      { question: 'Can I see what it says?', answer: 'Yes. Every conversation is saved in your dashboard, and you can change its instructions at any time.' },
+    ],
+    relatedServices: ['ai-chatbot-development', 'ai-voice-agents', 'ai-integration-services'],
+    published: '2026-12-22',
+    updated: '2026-12-22',
+  },
 ];
 
 export function getGuide(slug: string) {

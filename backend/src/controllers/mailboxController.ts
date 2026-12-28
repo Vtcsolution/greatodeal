@@ -1,8 +1,9 @@
 import { Request, Response } from 'express';
 import MailMessage, { MailFolder } from '../models/MailMessage';
 import EmailLog from '../models/EmailLog';
+import { sendPlainEmail } from '../utils/emailService';
 
-const FOLDERS: MailFolder[] = ['inbox', 'sent', 'spam', 'trash'];
+const FOLDERS: MailFolder[] = ['inbox', 'sent', 'spam', 'trash', 'bounced'];
 
 const normalizeMessageId = (id?: string | null): string => (id || '').replace(/[<>]/g, '').trim();
 
@@ -135,5 +136,30 @@ export const deleteMessage = async (req: Request, res: Response): Promise<void> 
     res.json({ success: true });
   } catch (error) {
     res.status(500).json({ success: false, message: 'Error deleting message', error });
+  }
+};
+
+const escapeHtml = (s: string): string =>
+  s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+
+// Reply to a received email in the same thread (In-Reply-To + References set
+// to its Message-ID), sent from the sales mailbox like every other email.
+export const replyToMessage = async (req: Request, res: Response): Promise<void> => {
+  try {
+    const body = String((req.body as { body?: string })?.body || '').trim();
+    if (!body) { res.status(400).json({ success: false, message: 'Write a reply first' }); return; }
+    const message = await MailMessage.findById(req.params.id);
+    if (!message) { res.status(404).json({ success: false, message: 'Message not found' }); return; }
+    const subject = /^re:/i.test(message.subject || '') ? message.subject : `Re: ${message.subject || ''}`.trim();
+    const messageId = await sendPlainEmail({
+      to: message.from,
+      subject,
+      text: body,
+      html: `<div style="font-family:Arial,sans-serif;font-size:14px;white-space:pre-wrap">${escapeHtml(body)}</div>`,
+      inReplyTo: normalizeMessageId(message.messageId) || undefined,
+    });
+    res.json({ success: true, data: { messageId: messageId || null, to: message.from, subject } });
+  } catch (error) {
+    res.status(500).json({ success: false, message: 'Could not send the reply', error: (error as Error)?.message });
   }
 };

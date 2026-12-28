@@ -1,6 +1,6 @@
 import mongoose, { Schema, Document, Types } from 'mongoose';
 
-export type MailFolder = 'inbox' | 'sent' | 'spam' | 'trash';
+export type MailFolder = 'inbox' | 'sent' | 'spam' | 'trash' | 'bounced';
 
 export interface IMailMessage extends Document {
   folder: MailFolder;
@@ -15,12 +15,13 @@ export interface IMailMessage extends Document {
   htmlBody?: string;
   date: Date;
   read: boolean;
+  bounceDone?: boolean; // a delivery notice whose failed address was already marked
   contactId?: Types.ObjectId;
   createdAt: Date;
 }
 
 const MailMessageSchema = new Schema<IMailMessage>({
-  folder: { type: String, enum: ['inbox', 'sent', 'spam', 'trash'], required: true, index: true },
+  folder: { type: String, enum: ['inbox', 'sent', 'spam', 'trash', 'bounced'], required: true, index: true },
   uid: { type: Number },
   messageId: { type: String, index: true },
   inReplyTo: { type: String },
@@ -28,6 +29,7 @@ const MailMessageSchema = new Schema<IMailMessage>({
   fromName: { type: String },
   to: { type: String },
   subject: { type: String, default: '(no subject)' },
+  bounceDone: { type: Boolean },
   textBody: { type: String },
   htmlBody: { type: String },
   date: { type: Date, default: Date.now },
