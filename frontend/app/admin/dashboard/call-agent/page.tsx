@@ -89,6 +89,7 @@ export default function CallAgentPage() {
   const [busy, setBusy] = useState('');
   const [note, setNote] = useState('');
   const [error, setError] = useState('');
+  const [loadError, setLoadError] = useState('');
   const [key, setKey] = useState('');
   const [number, setNumber] = useState('');
   const [phone, setPhone] = useState('');
@@ -115,8 +116,9 @@ export default function CallAgentPage() {
       const [state, waiting] = await Promise.all([callAgentApi.state(), callAgentApi.list({ show: 'line' })]);
       apply(state.data.data, fresh);
       setLine(waiting.data.data.items);
+      setLoadError('');
     } catch (err) {
-      setError(apiMessage(err, 'Could not load the call agent.'));
+      setLoadError(apiMessage(err, 'Could not load the call agent.') + ' Trying again by itself.');
     }
   }, [apply]);
 
@@ -194,6 +196,7 @@ export default function CallAgentPage() {
         </Link>
       )}
 
+      {loadError && <div className={`${errorBox} mb-4`}>{loadError}</div>}
       {error && <div className={`${errorBox} mb-4`}>{error}</div>}
       {note && <div className="mb-4 px-3.5 py-3 bg-[#3d8547]/10 border border-[#3d8547]/40 rounded-xl text-[16px] text-[#8fd18c]">{note}</div>}
 
@@ -438,7 +441,7 @@ export default function CallAgentPage() {
           <input type="checkbox" checked={s.shown} disabled={!!busy || !s.answers} onChange={e => run('shown', async () => { await callAgentApi.saveOptions({ shown: e.target.checked }); return 'Saved.'; })} className="mt-1.5 w-4 h-4 accent-[#3d8547]" />
           <span>
             <span className="block text-[16px] font-semibold">Show "Call us" with this number on the Contact page</span>
-            <span className="block text-sm text-[#b3ae9f]">Off: the number is not shown on the website.</span>
+            <span className="block text-sm text-[#b3ae9f]">{s.shown ? `On: the Contact page shows ${s.publicPhone || s.fromNumber}.` : 'Off: the number is not shown on the website.'}</span>
           </span>
         </label>
       </div>
