@@ -1,8 +1,8 @@
-import { NextFunction, Request, Response, Router } from 'express';
+import express, { NextFunction, Request, Response, Router } from 'express';
 import { db, pgConfigured } from '../config/pg';
 import { ensureFinderSchema } from '../db/finderSchema';
 import {
-  approveDemoEmail, approveAllDemos, newHandDemo, callCompany, callHook, getTraining, holdDemoEmail, openDemoDashboard, previewDemo, saveEngine, saveTraining, setUpEngineVoice, callMe, cancelCall, getState, listCallable, listCalls, publicNumber, saveCrmLink, saveKeys, saveOptions, sendDemo, sendInfoEmail, setUpAgent, switchOn,
+  approveDemoEmail, approveAllDemos, newHandDemo, callCompany, callHook, getTraining, holdDemoEmail, openDemoDashboard, previewDemo, saveEngine, saveTraining, setUpEngineVoice, callMe, cancelCall, getState, listCallable, listCalls, publicNumber, saveCrmLink, saveKeys, saveOptions, sendDemo, sendInfoEmail, setUpAgent, switchOn, telnyxTexml,
 } from '../controllers/callAgentController';
 import { adminAuth, requireFullAdmin } from '../middleware/adminAuth';
 
@@ -13,6 +13,7 @@ callHookRouter.post('/', callHook);
 // "AI call agent": full admins only (it holds the voice key and phones companies).
 const router = Router();
 router.get('/number', publicNumber); // the Contact page, no login
+router.all('/telnyx-texml', express.urlencoded({ extended: false }), telnyxTexml); // the cheaper line asks who answers our number, no login
 router.use(adminAuth, requireFullAdmin);
 router.use(async (_req: Request, res: Response, next: NextFunction) => {
   if (!pgConfigured()) {

@@ -16,6 +16,8 @@ interface State {
   hasKey: boolean;
   hasNumber: boolean;
   fromNumber: string;
+  line: 'auto' | 'telnyx' | 'retell';
+  telnyx: { hasKey: boolean; number: string; ready: boolean; voice: string };
   setUp: boolean;
   on: boolean;
   resumeAt?: string;
@@ -89,6 +91,9 @@ export default function CallAgentPage() {
   const [number, setNumber] = useState('');
   const [phone, setPhone] = useState('');
   const [testAs, setTestAs] = useState('');
+  const [tKey, setTKey] = useState('');
+  const [tNumber, setTNumber] = useState('');
+  const [testLine, setTestLine] = useState<'' | 'telnyx' | 'retell'>('');
   const [countries, setCountries] = useState('');
   const [name, setName] = useState('');
   const [hours, setHours] = useState('');
@@ -300,10 +305,31 @@ export default function CallAgentPage() {
             <button onClick={() => run('keys', async () => { await callAgentApi.saveKeys({ key: key.trim() || undefined, number: number.trim() || undefined }); setKey(''); setNumber(''); return 'Saved.'; })}
               disabled={!!busy || (!key.trim() && !number.trim())} className={`${primaryButton} !h-10 !px-4`}>{spin('keys')} Save</button>
           </div>
+          <p className="text-[16px] font-medium mt-5">Cheaper line (Telnyx) {s.telnyx?.ready && <span className="text-[#8fd18c] text-sm">(ready)</span>}</p>
+          <p className="text-sm text-[#b3ae9f] mt-0.5">About half the price a minute. From your Telnyx account: the API key (Keys and credentials) and the number you bought there. Then press Set up the agent.</p>
+          <div className="grid sm:grid-cols-[1fr_1fr_auto] gap-3 items-end mt-3">
+            <div>
+              <label className={label}>Telnyx API key {s.telnyx?.hasKey && <span className="text-[#8fd18c] text-sm">(saved)</span>}</label>
+              <input type="password" autoComplete="off" value={tKey} onChange={e => setTKey(e.target.value)} placeholder={s.telnyx?.hasKey ? 'Type a new key to replace it' : 'Paste the Telnyx API key'} className={input} />
+            </div>
+            <div>
+              <label className={label}>Telnyx number</label>
+              <input value={tNumber} onChange={e => setTNumber(e.target.value)} placeholder={s.telnyx?.number || '+15550001111'} className={input} />
+            </div>
+            <button onClick={() => run('tkeys', async () => { await callAgentApi.saveKeys({ telnyxKey: tKey.trim() || undefined, telnyxNumber: tNumber.trim() || undefined }); setTKey(''); setTNumber(''); return 'Saved. Now press Set up the agent.'; })}
+              disabled={!!busy || (!tKey.trim() && !tNumber.trim())} className={`${primaryButton} !h-10 !px-4`}>{spin('tkeys')} Save</button>
+          </div>
+          <label className={`${label} mt-4`}>Which line makes the calls</label>
+          <select value={s.line || 'auto'} onChange={e => { const line = e.target.value as 'auto' | 'telnyx' | 'retell'; run('line', async () => { await callAgentApi.saveKeys({ line }); return 'Saved.'; }); }}
+            disabled={!!busy} className={`${input} max-w-[560px]`}>
+            <option value="auto">First line first; Telnyx by itself when its balance runs out (recommended)</option>
+            <option value="telnyx">Telnyx only (cheapest)</option>
+            <option value="retell">First line only</option>
+          </select>
         </Step>
         <Step n={2} done={s.setUp} title="Set up the agent">
           <p className="text-[16px] text-[#e2ded2] mt-0.5">This makes the agent on the voice platform with its words, and the agent that answers your number. Press it again after you change its name.</p>
-          <button onClick={() => run('setup', async () => { await callAgentApi.setup(); return 'The agent is ready.'; })} disabled={!!busy || !s.hasKey || !s.hasNumber} className={`${s.setUp ? plainButton : primaryButton} mt-3`}>
+          <button onClick={() => run('setup', async () => { await callAgentApi.setup(); return 'The agent is ready.'; })} disabled={!!busy || ((!s.hasKey || !s.hasNumber) && !(s.telnyx?.hasKey && s.telnyx?.number))} className={`${s.setUp ? plainButton : primaryButton} mt-3`}>
             {spin('setup')} {s.setUp ? 'Set up again' : 'Set up the agent'}
           </button>
         </Step>
@@ -316,7 +342,12 @@ export default function CallAgentPage() {
               <option value="sample:call_center">Call me as: a sample call center</option>
               {companies.map(c => <option key={c.companyId} value={c.companyId}>Call me as: {c.name} ({c.kind})</option>)}
             </select>
-            <button onClick={() => run('test', async () => { await callAgentApi.test(phone.trim(), testAs || undefined); return 'Your phone will ring in a few seconds. The call shows on the Calls page afterwards.'; })} disabled={!!busy || !s.setUp || phone.trim().length < 8} className={`${plainButton} !h-10 !px-4`}>
+            <select value={testLine} onChange={e => setTestLine(e.target.value as '' | 'telnyx' | 'retell')} className={`${input} max-w-[240px]`}>
+              <option value="">Line: as chosen above</option>
+              <option value="telnyx">Line: Telnyx</option>
+              <option value="retell">Line: first line</option>
+            </select>
+            <button onClick={() => run('test', async () => { await callAgentApi.test(phone.trim(), testAs || undefined, testLine || undefined); return 'Your phone will ring in a few seconds. The call shows on the Calls page afterwards.'; })} disabled={!!busy || !s.setUp || phone.trim().length < 8} className={`${plainButton} !h-10 !px-4`}>
               {spin('test')} Call me
             </button>
           </div>

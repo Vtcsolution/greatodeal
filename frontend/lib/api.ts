@@ -234,11 +234,11 @@ export const companyFinderApi = {
 
 export const callAgentApi = {
   state: () => api.get('/calls'),
-  saveKeys: (data: { key?: string; number?: string }) => api.put('/calls/keys', data),
+  saveKeys: (data: { key?: string; number?: string; telnyxKey?: string; telnyxNumber?: string; line?: 'auto' | 'telnyx' | 'retell' }) => api.put('/calls/keys', data),
   setSwitch: (on: boolean, until?: string) => api.put('/calls/switch', { on, until }),
   saveOptions: (data: Record<string, unknown>) => api.put('/calls/options', data),
   setup: () => api.post('/calls/setup'),
-  test: (phone: string, companyId?: string) => api.post('/calls/test', { phone, companyId }),
+  test: (phone: string, companyId?: string, line?: 'telnyx' | 'retell') => api.post('/calls/test', { phone, companyId, line }),
   companies: (q: string) => api.get('/calls/companies', { params: { q } }),
   call: (companyId: string, when: 'now' | 'best') => api.post('/calls/call', { companyId, when }),
   cancel: (id: string) => api.post(`/calls/${id}/cancel`),

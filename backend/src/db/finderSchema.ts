@@ -669,6 +669,21 @@ const MIGRATIONS: Array<{ id: string; statements: string[] }> = [
     id: '021_form_demos',
     statements: [`ALTER TABLE company_calls ADD COLUMN auto_send BOOLEAN NOT NULL DEFAULT false`],
   },
+  {
+    // a second, cheaper voice line (Telnyx). line: 'auto' = the first line, and the cheaper one when its balance runs out;
+    // 'telnyx' = only the cheaper line; 'retell' = only the first line. provider: which line made the call.
+    id: '022_telnyx_line',
+    statements: [
+      `ALTER TABLE company_calls ADD COLUMN provider TEXT NOT NULL DEFAULT 'retell'`,
+      `ALTER TABLE call_settings ADD COLUMN line TEXT NOT NULL DEFAULT 'auto'`,
+      `ALTER TABLE call_settings ADD COLUMN telnyx_number TEXT NOT NULL DEFAULT ''`,
+      `ALTER TABLE call_settings ADD COLUMN telnyx_app_id TEXT NOT NULL DEFAULT ''`,
+      `ALTER TABLE call_settings ADD COLUMN telnyx_assistant_id TEXT NOT NULL DEFAULT ''`,
+      `ALTER TABLE call_settings ADD COLUMN telnyx_inbound_assistant_id TEXT NOT NULL DEFAULT ''`,
+      `ALTER TABLE call_settings ADD COLUMN telnyx_voice TEXT NOT NULL DEFAULT ''`,
+      `ALTER TABLE call_settings ADD COLUMN telnyx_model TEXT NOT NULL DEFAULT ''`,
+    ],
+  },
 ];
 
 let ready: Promise<void> | null = null;

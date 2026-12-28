@@ -1,0 +1,238 @@
+import OpenAI from 'openai';
+import { db } from '../../config/pg';
+import { decryptSecret, encryptSecret } from './secrets';
+
+/**
+ * The second, cheaper voice line (Telnyx). The call agent uses it when the first line
+ * (Retell) says its balance has run out, or always, when the admin picks "Telnyx only".
+ *
+ * - The same agent is made here: same words, same name, a natural voice, a low-cost model.
+ * - A call is started with Telnyx's "AI call" (a TeXML application + the assistant).
+ * - When the call is over, its transcript is read back from Telnyx and our own AI fills in
+ *   the same fields the first line gives (outcome, email, score...), so every page works the same.
+ *
+ * Telnyx can change field names; every request below drops its extras one by one when refused.
+ */
+
+export const TELNYX_BASE = (process.env.TELNYX_API_BASE || 'https://api.telnyx.com/v2').replace(/\/+$/, '');
+const KEY_SOURCE = 'telnyx';
+export const DEFAULT_TELNYX_MODEL = 'moonshotai/Kimi-K2.6';
+export const FALLBACK_VOICE = 'Telnyx.Ultra.Clara';
+export const ENDED_AFTER_SILENCE_MS = 60 * 1000; // no new words for this long: the call is over
+export const NOBODY_AFTER_MS = 4 * 60 * 1000; // no conversation at all by then: nobody picked up
+
+export class TelnyxError extends Error {}
+
+export async function telnyxKey(): Promise<string> {
+  const { rows } = await db().query('SELECT secret FROM finder_keys WHERE source = $1', [KEY_SOURCE]);
+  if (!rows[0]) return '';
+  try {
+    return decryptSecret(rows[0].secret);
+  } catch {
+    return '';
+  }
+}
+
+export async function saveTelnyxKey(key: string): Promise<void> {
+  await db().query(
+    'INSERT INTO finder_keys (source, secret) VALUES ($1, $2) ON CONFLICT (source) DO UPDATE SET secret = EXCLUDED.secret, updated_at = now()',
+    [KEY_SOURCE, encryptSecret(key)]
+  );
+}
+
+async function realCall(method: string, path: string, body?: unknown): Promise<any> {
+  const key = await telnyxKey();
+  if (!key) throw new TelnyxError('Add the Telnyx key first.');
+  let res: Response;
+  try {
+    res = await fetch(TELNYX_BASE + path, {
+      method, headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json', Accept: 'application/json' },
+      body: body === undefined ? undefined : JSON.stringify(body), signal: AbortSignal.timeout(30_000),
+    });
+  } catch {
+    throw new TelnyxError('Telnyx did not answer.');
+  }
+  const text = await res.text();
+  if (res.status >= 400) throw new TelnyxError(`Telnyx ${method} ${path.split('?')[0]} → ${res.status}: ${text.slice(0, 240)}`);
+  try {
+    return text ? JSON.parse(text) : {};
+  } catch {
+    return {};
+  }
+}
+
+let ai: OpenAI | null = null;
+/** Reads a finished call and fills the fields. Returns the parsed JSON object. */
+async function realAnalyse(system: string, user: string): Promise<any> {
+  if (!process.env.OPENAI_API_KEY) throw new TelnyxError('No AI key on the server (OPENAI_API_KEY).');
+  ai = ai || new OpenAI({ apiKey: process.env.OPENAI_API_KEY });
+  const r = await ai.chat.completions.create({
+    model: process.env.CALL_ANALYSIS_MODEL || process.env.DEAL_MODEL || 'gpt-4o-mini',
+    temperature: 0,
+    max_tokens: 700,
+    response_format: { type: 'json_object' },
+    messages: [{ role: 'system', content: system }, { role: 'user', content: user }],
+  });
+  return JSON.parse(r.choices[0]?.message?.content || '{}');
+}
+
+/** Swapped for fakes in tests. */
+export const tx = { call: realCall, analyse: realAnalyse };
+
+/** The first line refused because its money ran out (or it has no key): the cheaper line takes the call. */
+export const outOfMoney = (message: string) => /balance|credit|insufficient|payment|billing|funds|\b402\b|quota|add the voice platform key/i.test(message || '');
+
+const idOf = (r: any): string => String(r?.id || r?.data?.id || '');
+
+/** A natural English voice: an Inworld one when the list can be read, else Telnyx's own. */
+export async function pickVoice(chosen: string): Promise<string> {
+  if (chosen) return chosen;
+  try {
+    const r = await tx.call('GET', '/text-to-speech/voices?provider=inworld');
+    const list: any[] = Array.isArray(r?.data) ? r.data : Array.isArray(r?.voices) ? r.voices : Array.isArray(r) ? r : [];
+    const words = (v: any) => `${v.language || ''} ${v.locale || ''} ${v.accent || ''} ${v.name || ''} ${v.labels ? JSON.stringify(v.labels) : ''}`.toLowerCase();
+    const english = list.filter((v) => /en|english/.test(words(v)));
+    const score = (v: any) => (String(v.gender || '').toLowerCase() === 'female' ? 2 : 0) + (/brit|en-gb|\buk\b/.test(words(v)) ? 2 : 0);
+    const best = (english.length ? english : list).sort((a, b) => score(b) - score(a))[0];
+    const id = best ? String(best.id || best.voice_id || '') : '';
+    if (id) return id;
+  } catch {
+    // the list could not be read: Telnyx's own natural voice
+  }
+  return FALLBACK_VOICE;
+}
+
+/** The TeXML application calls go out through (and that answers the number). Made once. */
+export async function ensureApp(appId: string, voiceUrl: string): Promise<string> {
+  if (appId) {
+    try {
+      await tx.call('GET', `/texml_applications/${appId}`);
+      return appId;
+    } catch {
+      // gone: make a new one
+    }
+  }
+  const made = await tx.call('POST', '/texml_applications', { friendly_name: 'Greatodeal AI calls', voice_url: voiceUrl, voice_method: 'post' });
+  const id = idOf(made);
+  if (!id) throw new TelnyxError('Telnyx did not return the application id.');
+  return id;
+}
+
+/** The number answers through our application. Best effort: '' when done, else why not. */
+export async function linkNumber(number: string, appId: string): Promise<string> {
+  try {
+    const found = await tx.call('GET', `/phone_numbers?filter[phone_number]=${encodeURIComponent(number)}`);
+    const id = String(found?.data?.[0]?.id || '');
+    if (!id) return `Telnyx does not list the number ${number} in this account.`;
+    await tx.call('PATCH', `/phone_numbers/${id}`, { connection_id: appId });
+    return '';
+  } catch (err) {
+    return err instanceof Error ? err.message : 'The number could not be linked.';
+  }
+}
+
+export interface AssistantInput { name: string; model: string; instructions: string; greeting: string; voice: string; minutes: number }
+
+const hangup = { type: 'hangup', hangup: { description: 'End the call when the talk is over, on voicemail, or when the person asks to stop.' } };
+
+/** The bodies tried in turn: the full one first, then with the extras dropped one by one. */
+export function assistantBodies(a: AssistantInput): any[] {
+  const base = { name: a.name, model: a.model, instructions: a.instructions, greeting: a.greeting };
+  const voice = { voice_settings: { voice: a.voice, voice_speed: 0.95 }, transcription: { model: 'deepgram/nova-3' } };
+  const phone = {
+    telephony_settings: {
+      time_limit_secs: Math.max(60, a.minutes * 60), user_idle_timeout_secs: 15,
+      voicemail_detection: { on_voicemail_detected: { action: 'stop_assistant' } }, // an answering machine: hung up at once
+    },
+  };
+  return [
+    { ...base, ...voice, ...phone, tools: [hangup] },
+    { ...base, ...voice, telephony_settings: { time_limit_secs: Math.max(60, a.minutes * 60) }, tools: [hangup] },
+    { ...base, ...voice },
+    { ...base, voice_settings: { voice: a.voice } },
+    { ...base, voice_settings: { voice: FALLBACK_VOICE } },
+    base,
+  ];
+}
+
+/** Makes or updates one assistant. Returns its id. */
+export async function makeAssistant(id: string, a: AssistantInput): Promise<string> {
+  const bodies = assistantBodies(a);
+  let last: unknown = null;
+  if (id) {
+    // updated in place (Telnyx documents both verbs for it); only when every try fails is a new one made
+    for (const body of bodies) {
+      for (const method of ['POST', 'PATCH']) {
+        try {
+          await tx.call(method, `/ai/assistants/${id}`, body);
+          return id;
+        } catch (err) {
+          last = err;
+        }
+      }
+    }
+  }
+  for (const body of bodies) {
+    try {
+      const made = idOf(await tx.call('POST', '/ai/assistants', body));
+      if (made) return made;
+    } catch (err) {
+      last = err;
+    }
+  }
+  throw last instanceof Error ? last : new TelnyxError('Telnyx did not make the assistant.');
+}
+
+/** Starts one call. Returns an id for it when Telnyx gives one ('' otherwise). */
+export async function startCall(appId: string, assistantId: string, from: string, to: string, variables: Record<string, string>): Promise<string> {
+  const body = { From: from, To: to, AIAssistantId: assistantId, AIAssistantDynamicVariables: variables };
+  let made: any;
+  try {
+    made = await tx.call('POST', `/texml/ai_calls/${appId}`, { ...body, MachineDetection: 'Enable', AsyncAmd: true });
+  } catch (err) {
+    if (!(err instanceof TelnyxError) || !/→ 4\d\d/.test(err.message) || /→ 40[13]/.test(err.message)) throw err;
+    made = await tx.call('POST', `/texml/ai_calls/${appId}`, body); // the answering-machine extras refused: without them
+  }
+  const d = made?.data || made || {};
+  return String(d.call_sid || d.CallSid || d.conversation_id || d.call_control_id || d.sid || '').slice(0, 80);
+}
+
+const digits = (s: unknown) => String(s || '').replace(/\D/g, '').slice(-9);
+
+/** The conversation Telnyx kept for this call: the newest one of this assistant with this number, since it began. */
+export async function findConversation(assistantId: string, to: string, since: Date): Promise<any | null> {
+  const after = new Date(since.getTime() - 60_000).toISOString();
+  const q = [
+    `${encodeURIComponent('metadata->assistant_id')}=eq.${encodeURIComponent(assistantId)}`,
+    `created_at=gte.${encodeURIComponent(after)}`, 'order=created_at.desc', 'limit=20',
+  ].join('&');
+  const r = await tx.call('GET', `/ai/conversations?${q}`);
+  const list: any[] = Array.isArray(r?.data) ? r.data : [];
+  const want = digits(to);
+  return list.find((c) => digits(c?.metadata?.telnyx_end_user_target) === want || JSON.stringify(c?.metadata || {}).replace(/\D/g, '').includes(want)) || null;
+}
+
+export interface Line { role: 'agent' | 'user'; text: string; at: number }
+
+export async function conversationLines(conversationId: string): Promise<Line[]> {
+  const r = await tx.call('GET', `/ai/conversations/${conversationId}/messages?page[size]=100`);
+  const list: any[] = Array.isArray(r?.data) ? r.data : [];
+  return list
+    .filter((m) => (m.role === 'user' || m.role === 'assistant') && String(m.text || m.content || '').trim())
+    .map((m) => ({ role: m.role === 'assistant' ? 'agent' as const : 'user' as const, text: String(m.text || m.content).trim(), at: Date.parse(m.created_at || m.sent_at || '') || 0 }))
+    .sort((a, b) => a.at - b.at);
+}
+
+export const transcriptOf = (lines: Line[]) => lines.map((l) => `${l.role === 'agent' ? 'Agent' : 'User'}: ${l.text}`).join('\n');
+
+/** Our own AI fills the same fields the first line fills after a call. */
+export async function analyse(transcript: string, fields: Array<{ name: string; description: string; choices?: string[] }>): Promise<{ summary: string; custom: Record<string, any> }> {
+  const list = fields.map((f) => `- ${f.name}: ${f.description}${f.choices ? ` One of: ${f.choices.join(', ')}.` : ''}`).join('\n');
+  const system = 'You read the transcript of a business phone call and fill in fields about it. Answer only with a JSON object. '
+    + 'Use only what was said in the call; leave a field as an empty string when it was not said.';
+  const user = `Fields:\n- call_summary: Two or three short sentences: what was said and how it ended.\n${list}\n\nTranscript:\n${transcript.slice(0, 20000)}`;
+  const j = await tx.analyse(system, user);
+  const custom: Record<string, any> = {};
+  for (const f of fields) if (j?.[f.name] !== undefined && j[f.name] !== null) custom[f.name] = j[f.name];
+  return { summary: String(j?.call_summary || '').slice(0, 4000), custom };
+}

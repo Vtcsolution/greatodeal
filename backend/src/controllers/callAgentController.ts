@@ -3,8 +3,9 @@ import { db, iso, pgConfigured } from '../config/pg';
 import { ensureFinderSchema } from '../db/finderSchema';
 import {
   askAboutStuck, createHandDemo, demoActivityOf, blocked, callable, callByHand, CallError, cleanNumber, approveDemo, countryList, crmAccess, crmReady, demoTraining, engineKeys, engineStatus, engineVoiceSetup, openDemo, trainDemo, demoPreview, holdDemo, makeDemo, outside, saveCrm, daysOf, e164, getCallSettings, hook, HOOK_URL, hoursOf, hoursText, isSetUp,
-  isWarm, leadTemp, missingWords, nextTime, OUTCOMES, parseHours, queueReady, retime, saveCallSettings, saveVoiceKey, sendInfoAgain, setup, signatureOk, takeBack, testCall, voiceKey,
+  isWarm, leadTemp, missingWords, nextTime, OUTCOMES, parseHours, queueReady, readyToCall, retime, saveCallSettings, saveVoiceKey, sendInfoAgain, setup, signatureOk, takeBack, telnyxSetUp, testCall, voiceKey,
 } from '../services/companyFinder/callAgent';
+import { saveTelnyxKey, telnyxKey, TelnyxError } from '../services/companyFinder/telnyx';
 import { timeZoneFor } from '../services/companyFinder/country';
 import { fromRow, isId } from '../services/companyFinder/pgStore';
 import { typeWords } from '../services/companyFinder/pitch';
@@ -21,6 +22,7 @@ const REAL = `mode IN ('auto', 'hand')`;
 async function state() {
   const s = await getCallSettings();
   const hasKey = !!(await voiceKey());
+  const hasTelnyxKey = !!(await telnyxKey());
   const crm = await crmAccess();
   const engine = await engineStatus();
   const n = (
@@ -64,7 +66,8 @@ async function state() {
     demoCounts: (await db().query(`SELECT count(*) FILTER (WHERE demo_state <> '')::int AS made, count(*) FILTER (WHERE demo_state = 'ready')::int AS waiting,
       count(*) FILTER (WHERE demo_state = 'approved')::int AS approved, count(*) FILTER (WHERE demo_state = 'sent')::int AS sent,
       count(*) FILTER (WHERE demo_state = 'held')::int AS held, count(*) FILTER (WHERE demo_state = '' AND demo_note LIKE 'Not sent%')::int AS failed FROM company_calls`)).rows[0],
-    hasKey, hasNumber: !!s.fromNumber, fromNumber: s.fromNumber, setUp: isSetUp(s, hasKey), on: s.isOn, resumeAt: s.resumeAt, warmOnly: s.warmOnly, countries: countryList(s.countries).join(', '),
+    hasKey, hasNumber: !!s.fromNumber, fromNumber: s.fromNumber, setUp: isSetUp(s, hasKey, hasTelnyxKey),
+    line: s.line, telnyx: { hasKey: hasTelnyxKey, number: s.telnyxNumber, ready: telnyxSetUp(s, hasTelnyxKey), voice: s.telnyxVoice }, on: s.isOn, resumeAt: s.resumeAt, warmOnly: s.warmOnly, countries: countryList(s.countries).join(', '),
     callDays: daysOf(s), callHours: hoursText(hoursOf(s)), tries: s.tries, agentName: s.agentName, hookUrl: HOOK_URL, answers: !!s.inboundAgentId, shown: s.showNumber,
     ...fromRow(n), outcomes, days: perDay,
     canCallNow: rows.filter((r) => !blocked(r, history.get(r.id) || [], s, false, now)).length,
@@ -84,11 +87,19 @@ export const saveKeys = async (req: Request, res: Response): Promise<void> => {
   try {
     const key = typeof req.body?.key === 'string' ? req.body.key.trim() : '';
     const number = typeof req.body?.number === 'string' ? cleanNumber(req.body.number) : '';
-    if (key && (key.length < 8 || key.length > 300)) return fail(res, 400, 'That does not look like a key.');
-    if (req.body?.number && (number.length < 9 || number.length > 16)) return fail(res, 400, 'Write the number with its country code, like +19386669504.');
-    if (!key && !number) return fail(res, 400, 'Write the key or the number.');
+    const tKey = typeof req.body?.telnyxKey === 'string' ? req.body.telnyxKey.trim() : '';
+    const tNumber = typeof req.body?.telnyxNumber === 'string' ? cleanNumber(req.body.telnyxNumber) : '';
+    const line = ['auto', 'telnyx', 'retell'].includes(req.body?.line) ? req.body.line as 'auto' | 'telnyx' | 'retell' : undefined;
+    if ((key && (key.length < 8 || key.length > 300)) || (tKey && (tKey.length < 8 || tKey.length > 300))) return fail(res, 400, 'That does not look like a key.');
+    if ((req.body?.number && (number.length < 9 || number.length > 16)) || (req.body?.telnyxNumber && (tNumber.length < 9 || tNumber.length > 16))) {
+      return fail(res, 400, 'Write the number with its country code, like +19386669504.');
+    }
+    if (!key && !number && !tKey && !tNumber && !line) return fail(res, 400, 'Write the key or the number.');
     if (key) await saveVoiceKey(key);
     if (number) await saveCallSettings({ fromNumber: number });
+    if (tKey) await saveTelnyxKey(tKey);
+    if (tNumber) await saveCallSettings({ telnyxNumber: tNumber });
+    if (line) await saveCallSettings({ line });
     res.json({ success: true, data: await state() });
   } catch (error) {
     logError('saveKeys', error);
@@ -100,7 +111,7 @@ export const switchOn = async (req: Request, res: Response): Promise<void> => {
   try {
     const on = req.body?.on === true;
     const s = await getCallSettings();
-    if (on && !isSetUp(s, !!(await voiceKey()))) return fail(res, 400, 'Do the three set-up steps first.');
+    if (on && !(await readyToCall(s))) return fail(res, 400, 'Do the three set-up steps first.');
     // "off until a day": calling switches itself back on then
     const until = !on && typeof req.body?.until === 'string' && Date.parse(req.body.until) > Date.now() ? new Date(req.body.until).toISOString() : '';
     await saveCallSettings({ isOn: on, resumeAt: until });
@@ -166,7 +177,7 @@ export const setUpAgent = async (_req: Request, res: Response): Promise<void> =>
     await setup();
     res.json({ success: true, data: await state() });
   } catch (error) {
-    if (error instanceof CallError) return fail(res, 400, error.message);
+    if (error instanceof CallError || error instanceof TelnyxError) return fail(res, 400, error.message);
     logError('setUpAgent', error);
     fail(res, 500, 'Could not set up the agent.');
   }
@@ -176,10 +187,11 @@ export const callMe = async (req: Request, res: Response): Promise<void> => {
   try {
     const as = String(req.body?.companyId || '');
     // "sample:call_center" = a made-up business of that kind
-    await testCall(String(req.body?.phone || ''), isId(as) ? Number(as) : undefined, as === 'sample:call_center' ? 'call_center' : 'dental');
+    const only = req.body?.line === 'telnyx' || req.body?.line === 'retell' ? req.body.line as 'telnyx' | 'retell' : undefined;
+    await testCall(String(req.body?.phone || ''), isId(as) ? Number(as) : undefined, as === 'sample:call_center' ? 'call_center' : 'dental', only);
     res.status(202).json({ success: true });
   } catch (error) {
-    if (error instanceof CallError) return fail(res, 400, error.message);
+    if (error instanceof CallError || error instanceof TelnyxError) return fail(res, 400, error.message);
     logError('callMe', error);
     fail(res, 500, 'Could not start the call.');
   }
@@ -531,4 +543,30 @@ export const newHandDemo = async (req: Request, res: Response): Promise<void> =>
     console.error('hand demo error:', err instanceof Error ? err.message : 'unknown');
     fail(res, 500, 'Could not start the demo.');
   }
+};
+
+const xmlSafe = (s: string) => s.replace(/[^A-Za-z0-9_.:-]/g, '');
+
+/** Somebody phones our number on the cheaper line: Telnyx asks here who answers. No login (it only names our assistant). */
+export const telnyxTexml = async (req: Request, res: Response): Promise<void> => {
+  let assistant = '';
+  try {
+    if (pgConfigured()) {
+      await ensureFinderSchema(db());
+      const s = await getCallSettings();
+      assistant = s.telnyxInboundAssistantId || s.telnyxAssistantId;
+      const from = cleanNumber(String(req.body?.From || req.query?.From || ''));
+      const direction = String(req.body?.Direction || req.query?.Direction || '').toLowerCase();
+      if (assistant && from && !direction.startsWith('outbound')) {
+        // kept from the start, like a call to the first line; its words are read when it ends
+        await db().query(`INSERT INTO company_calls (company_id, status, mode, provider, provider_call_id, from_number, to_number, started_at) VALUES (NULL, 'calling', 'inbound', 'telnyx', $1, $2, $3, now())`,
+          [String(req.body?.CallSid || req.query?.CallSid || '').slice(0, 80), from.slice(0, 24), cleanNumber(String(req.body?.To || req.query?.To || '')).slice(0, 24)]);
+      }
+    }
+  } catch (error) {
+    logError('telnyxTexml', error);
+  }
+  res.type('application/xml').send(assistant
+    ? `<?xml version="1.0" encoding="UTF-8"?><Response><Connect><AIAssistant id="${xmlSafe(assistant)}"></AIAssistant></Connect></Response>`
+    : '<?xml version="1.0" encoding="UTF-8"?><Response><Hangup/></Response>');
 };

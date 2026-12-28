@@ -11,6 +11,7 @@ import { buildEmail, typeWords } from './pitch';
 import { fromRow, getSettingsRow } from './pgStore';
 import { DEFAULT_PLANS, salesGuide } from './salesPlaybook';
 import { decryptSecret, encryptSecret } from './secrets';
+import * as telnyx from './telnyx';
 
 /**
  * The AI call agent (Admin, AI call agent): it phones the companies found in
@@ -552,6 +553,14 @@ export interface CallSettings {
   demoAuto: boolean;
   /** Calling is off until this moment, then it switches itself back on ('' = no date). */
   resumeAt: string;
+  /** auto: the first line, and the cheaper line when its balance runs out. telnyx / retell: only that line. */
+  line: 'auto' | 'telnyx' | 'retell';
+  telnyxNumber: string;
+  telnyxAppId: string;
+  telnyxAssistantId: string;
+  telnyxInboundAssistantId: string;
+  telnyxVoice: string;
+  telnyxModel: string;
 }
 
 export async function getCallSettings(): Promise<CallSettings> {
@@ -561,12 +570,17 @@ export async function getCallSettings(): Promise<CallSettings> {
     countries: row.countries || '', days: row.days || '', hours: row.hours || '', tries: Number(row.tries) || 2, agentId: row.agentId || '', llmId: row.llmId || '',
     voiceId: row.voiceId || '', inboundAgentId: row.inboundAgentId || '', inboundLlmId: row.inboundLlmId || '', showNumber: !!row.showNumber, demoAuto: !!row.demoAuto,
     resumeAt: row.resumeAt ? new Date(row.resumeAt).toISOString() : '',
+    line: row.line === 'telnyx' || row.line === 'retell' ? row.line : 'auto',
+    telnyxNumber: row.telnyxNumber || '', telnyxAppId: row.telnyxAppId || '', telnyxAssistantId: row.telnyxAssistantId || '',
+    telnyxInboundAssistantId: row.telnyxInboundAssistantId || '', telnyxVoice: row.telnyxVoice || '', telnyxModel: row.telnyxModel || '',
   };
 }
 
 const SETTING_COLUMNS: Record<keyof CallSettings, string> = {
   fromNumber: 'from_number', agentName: 'agent_name', model: 'model', isOn: 'is_on', warmOnly: 'warm_only', countries: 'countries', days: 'days', hours: 'hours',
   tries: 'tries', agentId: 'agent_id', llmId: 'llm_id', voiceId: 'voice_id', inboundAgentId: 'inbound_agent_id', inboundLlmId: 'inbound_llm_id', showNumber: 'show_number', demoAuto: 'demo_auto', resumeAt: 'resume_at',
+  line: 'line', telnyxNumber: 'telnyx_number', telnyxAppId: 'telnyx_app_id', telnyxAssistantId: 'telnyx_assistant_id',
+  telnyxInboundAssistantId: 'telnyx_inbound_assistant_id', telnyxVoice: 'telnyx_voice', telnyxModel: 'telnyx_model',
 };
 
 export async function saveCallSettings(patch: Partial<CallSettings>): Promise<void> {
@@ -703,7 +717,14 @@ export const hoursOf = (s: CallSettings): Hours => {
   const parsed = parseHours(s.hours);
   return parsed.length ? parsed : DEFAULT_HOURS;
 };
-export const isSetUp = (s: CallSettings, hasKey: boolean) => hasKey && !!s.fromNumber && !!s.agentId;
+export const isSetUp = (s: CallSettings, hasKey: boolean, hasTelnyxKey = false) =>
+  (hasKey && !!s.fromNumber && !!s.agentId) || telnyxSetUp(s, hasTelnyxKey);
+/** The cheaper line is ready to call: its key, number, application and agent. */
+export const telnyxSetUp = (s: CallSettings, hasTelnyxKey: boolean) => hasTelnyxKey && !!s.telnyxNumber && !!s.telnyxAppId && !!s.telnyxAssistantId;
+/** Can any line call now. */
+export async function readyToCall(s: CallSettings): Promise<boolean> {
+  return isSetUp(s, !!(await voiceKey()), !!(await telnyx.telnyxKey()));
+}
 
 /* ---------- set up: the two agents on the voice platform ---------- */
 
@@ -767,10 +788,48 @@ async function make(name: string, body: unknown, analysis: unknown, llmId: strin
 /** Makes or updates the calling agent and the answering agent, and tells the number who answers it. */
 export async function setup(): Promise<void> {
   const s = await getCallSettings();
-  if (!(await voiceKey()) || !s.fromNumber) throw new CallError('Add the voice platform key and the number to call from first.');
-  const voice = await pickVoice(s);
+  const first = !!(await voiceKey()) && !!s.fromNumber;
+  const cheaper = !!(await telnyx.telnyxKey()) && !!s.telnyxNumber;
+  if (!first && !cheaper) throw new CallError('Add the voice platform key and the number to call from first.');
   const { getDealSettings } = await import('./dealDesk');
   const sales = salesGuide((await getDealSettings()).plans || DEFAULT_PLANS, 'phone');
+  if (first) {
+    try {
+      await setupFirstLine(s, sales);
+    } catch (err) {
+      if (!cheaper) throw err;
+      console.error('callAgent first line setup error:', err instanceof Error ? err.message.slice(0, 200) : 'unknown');
+    }
+  }
+  if (cheaper) await setupTelnyx(await getCallSettings(), sales);
+}
+
+export const TEXML_URL = `${API_PUBLIC_URL}/api/calls/telnyx-texml`;
+
+/** The same two agents on the cheaper line, and the number answered by the second one. */
+async function setupTelnyx(s: CallSettings, sales: string): Promise<void> {
+  const voice = await telnyx.pickVoice(s.telnyxVoice);
+  const model = s.telnyxModel || telnyx.DEFAULT_TELNYX_MODEL;
+  const appId = await telnyx.ensureApp(s.telnyxAppId, TEXML_URL);
+  await saveCallSettings({ telnyxAppId: appId, telnyxVoice: voice });
+  const assistantId = await telnyx.makeAssistant(s.telnyxAssistantId, {
+    name: `Greatodeal company calls (${s.agentName})`, model, instructions: prompt(sales), greeting: beginMessage(), voice, minutes: 6,
+  });
+  await saveCallSettings({ telnyxAssistantId: assistantId });
+  try {
+    const inboundId = await telnyx.makeAssistant(s.telnyxInboundAssistantId, {
+      name: `Greatodeal answers the phone (${s.agentName})`, model, instructions: inboundPrompt(s.agentName, sales), greeting: inboundBegin(s.agentName), voice, minutes: 10,
+    });
+    await saveCallSettings({ telnyxInboundAssistantId: inboundId });
+    const note = await telnyx.linkNumber(s.telnyxNumber, appId);
+    if (note) console.error('callAgent telnyx number link:', note.slice(0, 200));
+  } catch (err) {
+    console.error('callAgent telnyx inbound setup error:', err instanceof Error ? err.message.slice(0, 200) : 'unknown');
+  }
+}
+
+async function setupFirstLine(s: CallSettings, sales: string): Promise<void> {
+  const voice = await pickVoice(s);
   const out = await make(`Greatodeal company calls (${s.agentName})`, brain(s.model, beginMessage(), prompt(sales)), ANALYSIS, s.llmId, s.agentId, voice, 6);
   await saveCallSettings({ llmId: out.llmId, agentId: out.agentId, voiceId: voice });
   try {
@@ -898,20 +957,54 @@ async function loadCompany(id: number): Promise<any | null> {
   return (await db().query(`SELECT ${COMPANY} FROM companies c WHERE c.id = $1`, [id])).rows[0] || null;
 }
 
+let switchToldOn = '';
+
+/**
+ * Starts a call on the right line. 'auto': the first line, and when it refuses because its money ran out
+ * (or it has no key), the same call goes out on the cheaper line at once. Returns the line, the call's id and the number used.
+ */
+export async function dial(s: CallSettings, to: string, vars: Record<string, string>, metadata: Record<string, string>, only?: 'telnyx' | 'retell'):
+  Promise<{ provider: 'retell' | 'telnyx'; id: string; from: string }> {
+  const line = only || s.line;
+  const firstReady = isSetUp({ ...s, telnyxAssistantId: '' }, !!(await voiceKey()));
+  const cheaperReady = telnyxSetUp(s, !!(await telnyx.telnyxKey()));
+  const viaTelnyx = async () => ({
+    provider: 'telnyx' as const, from: s.telnyxNumber,
+    id: (await telnyx.startCall(s.telnyxAppId, s.telnyxAssistantId, s.telnyxNumber, to, vars)) || `telnyx:${Date.now()}`,
+  });
+  if (line === 'telnyx' || (line === 'auto' && !firstReady)) {
+    if (!cheaperReady) throw new CallError('The cheaper line (Telnyx) is not set up yet: add its key and number, then press Set up the agent.');
+    return viaTelnyx();
+  }
+  if (!firstReady) throw new CallError('The agent is not set up yet: press Set up the agent.');
+  try {
+    const made = await outside.platform('POST', '/v2/create-phone-call', {
+      from_number: s.fromNumber, to_number: to, override_agent_id: s.agentId, metadata, retell_llm_dynamic_variables: vars,
+    });
+    return { provider: 'retell', id: String(made?.call_id || '').slice(0, 80), from: s.fromNumber };
+  } catch (err) {
+    const text = err instanceof Error ? err.message : '';
+    if (line !== 'auto' || !cheaperReady || !telnyx.outOfMoney(text)) throw err;
+    const today = new Date().toISOString().slice(0, 10);
+    if (switchToldOn !== today) {
+      switchToldOn = today;
+      await outside.tell('Calls moved to the cheaper line', 'The first voice line refused a call because its balance ran out, so calls now go out through Telnyx. '
+        + 'They move back by themselves when that balance is topped up.', { link: '/admin/dashboard/call-agent' }).catch(() => undefined);
+    }
+    return viaTelnyx();
+  }
+}
+
 /** Starts the phone call now. The row becomes "calling", or "failed" with the reason. */
 export async function place(callId: number, row: any): Promise<void> {
   const s = await getCallSettings();
   const to = e164(row.phone, row.country_code);
   try {
-    if (!isSetUp(s, !!(await voiceKey()))) throw new CallError('The agent is not set up yet: press Set up the agent.');
     if (!to) throw new CallError('This company has no phone number we can dial.');
-    const made = await outside.platform('POST', '/v2/create-phone-call', {
-      from_number: s.fromNumber, to_number: to, override_agent_id: s.agentId,
-      metadata: { company_call_id: String(callId), company_id: String(row.id) }, retell_llm_dynamic_variables: variables(row, s),
-    });
+    const made = await dial(s, to, variables(row, s), { company_call_id: String(callId), company_id: String(row.id) });
     await db().query(
-      `UPDATE company_calls SET status = 'calling', provider_call_id = $2, from_number = $3, to_number = $4, started_at = now(), error = '', updated_at = now() WHERE id = $1`,
-      [callId, String(made?.call_id || '').slice(0, 80), s.fromNumber, to]
+      `UPDATE company_calls SET status = 'calling', provider_call_id = $2, from_number = $3, to_number = $4, provider = $5, started_at = now(), error = '', updated_at = now() WHERE id = $1`,
+      [callId, made.id.slice(0, 80), made.from, to, made.provider]
     );
   } catch (err) {
     let text = err instanceof Error ? err.message : 'The call could not be started.';
@@ -922,20 +1015,17 @@ export async function place(callId: number, row: any): Promise<void> {
 }
 
 /** A call to the admin's own phone, to hear the agent. Kept like any call, so it can be played back. */
-export async function testCall(phone: string, companyId?: number, sampleType = 'dental'): Promise<void> {
+export async function testCall(phone: string, companyId?: number, sampleType = 'dental', only?: 'telnyx' | 'retell'): Promise<void> {
   const s = await getCallSettings();
-  if (!isSetUp(s, !!(await voiceKey()))) throw new CallError('Press Set up the agent first.');
+  if (!(await readyToCall(s))) throw new CallError('Press Set up the agent first.');
   const to = e164(phone, '');
   if (!to) throw new CallError('Write the number with its country code, like +447700900123.');
   // "Call me as": the agent talks to your phone as if you were that company, with its real details
   const company = companyId ? await loadCompany(companyId) : null;
   if (companyId && !company) throw new CallError('Company not found.');
-  const made = await outside.platform('POST', '/v2/create-phone-call', {
-    from_number: s.fromNumber, to_number: to, override_agent_id: s.agentId, metadata: { test: '1' },
-    retell_llm_dynamic_variables: company ? variables(company, s) : sampleVariables(s, sampleType),
-  });
-  await db().query(`INSERT INTO company_calls (company_id, status, mode, provider_call_id, from_number, to_number, started_at) VALUES (NULL, 'calling', 'test', $1, $2, $3, now())`,
-    [String(made?.call_id || '').slice(0, 80), s.fromNumber, to]);
+  const made = await dial(s, to, company ? variables(company, s) : sampleVariables(s, sampleType), { test: '1' }, only);
+  await db().query(`INSERT INTO company_calls (company_id, status, mode, provider_call_id, from_number, to_number, provider, started_at) VALUES (NULL, 'calling', 'test', $1, $2, $3, $4, now())`,
+    [made.id.slice(0, 80), made.from, to, made.provider]);
 }
 
 /** "Call me as" a made-up business of this kind, when no real company is picked. */
@@ -979,7 +1069,7 @@ export async function callByHand(companyId: number, when: 'now' | 'best', now: D
 /** Starts the calls whose time has come, only while it is a calling hour in the company's own time. */
 export async function placeDue(now: Date = new Date()): Promise<number> {
   const s = await getCallSettings();
-  if (!isSetUp(s, !!(await voiceKey()))) return 0;
+  if (!(await readyToCall(s))) return 0;
   const { rows } = await db().query(
     `SELECT k.id AS call_id, k.mode, ${COMPANY} FROM company_calls k JOIN companies c ON c.id = k.company_id
      WHERE k.status = 'queued' AND k.call_after <= $1::timestamptz ORDER BY k.call_after, k.id LIMIT ${PER_ROUND * 5}`,
@@ -1608,7 +1698,7 @@ export async function hook(payload: any): Promise<boolean> {
 /** A call still "calling" long after it began: the message about its end was missed, so ask. */
 export async function askAboutStuck(now: Date = new Date()): Promise<number> {
   const { rows } = await db().query(
-    `SELECT * FROM company_calls WHERE status = 'calling' AND provider_call_id <> '' AND started_at < $1::timestamptz ORDER BY started_at DESC LIMIT 20`,
+    `SELECT * FROM company_calls WHERE status = 'calling' AND provider = 'retell' AND provider_call_id <> '' AND started_at < $1::timestamptz ORDER BY started_at DESC LIMIT 20`,
     [iso(new Date(now.getTime() - STUCK_AFTER_MS))]
   );
   let fixed = 0;
@@ -1627,6 +1717,62 @@ export async function askAboutStuck(now: Date = new Date()): Promise<number> {
   return fixed;
 }
 
+/**
+ * Calls on the cheaper line: once the talk is over, its transcript is read from Telnyx, our AI fills the
+ * same fields the first line gives, and the call is kept like any other (scores, emails, demos, alerts).
+ */
+export async function readTelnyxCalls(now: Date = new Date()): Promise<number> {
+  const s = await getCallSettings();
+  if (!(await telnyx.telnyxKey())) return 0;
+  const { rows } = await db().query(
+    `SELECT * FROM company_calls WHERE status = 'calling' AND provider = 'telnyx' AND started_at < $1::timestamptz ORDER BY started_at LIMIT 20`,
+    [iso(new Date(now.getTime() - telnyx.ENDED_AFTER_SILENCE_MS))]
+  );
+  let done = 0;
+  for (const call of rows) {
+    try {
+      const began = new Date(call.started_at);
+      const assistant = call.mode === 'inbound' ? s.telnyxInboundAssistantId : s.telnyxAssistantId;
+      const talk = assistant ? await telnyx.findConversation(assistant, call.mode === 'inbound' ? call.from_number : call.to_number, began) : null;
+      if (!talk) {
+        if (now.getTime() - began.getTime() > telnyx.NOBODY_AFTER_MS) {
+          await record(call, { transcript: '', disconnection_reason: 'dial_no_answer' }, true);
+          done += 1;
+        }
+        continue;
+      }
+      const lastAt = Date.parse(talk.last_message_at || talk.updated_at || talk.created_at || '') || began.getTime();
+      const longOver = now.getTime() - began.getTime() > 12 * 60 * 1000;
+      if (now.getTime() - lastAt < telnyx.ENDED_AFTER_SILENCE_MS && !longOver) continue; // still talking
+      const lines = await telnyx.conversationLines(String(talk.id));
+      const startMs = Date.parse(talk.created_at || '') || began.getTime();
+      const endMs = Math.max(lastAt, ...lines.map((l) => l.at), startMs);
+      if (!lines.some((l) => l.role === 'user')) {
+        await record(call, { transcript: '', disconnection_reason: 'dial_no_answer', start_timestamp: startMs, end_timestamp: endMs }, true);
+        done += 1;
+        continue;
+      }
+      const transcript = telnyx.transcriptOf(lines);
+      let summary = '';
+      let custom: Record<string, any> = {};
+      try {
+        ({ summary, custom } = await telnyx.analyse(transcript, (call.mode === 'inbound' ? INBOUND_ANALYSIS : ANALYSIS) as any));
+      } catch (err) {
+        console.error('callAgent telnyx analysis error:', err instanceof Error ? err.message.slice(0, 200) : 'unknown');
+      }
+      await record(call, {
+        transcript, start_timestamp: startMs, end_timestamp: endMs,
+        call_analysis: { call_summary: summary, in_voicemail: custom.outcome === 'voicemail', custom_analysis_data: custom },
+      }, true);
+      await db().query('UPDATE company_calls SET provider_call_id = $2 WHERE id = $1', [call.id, String(talk.id).slice(0, 80)]);
+      done += 1;
+    } catch (err) {
+      console.error('callAgent telnyx read error:', err instanceof Error ? err.message.slice(0, 200) : 'unknown');
+    }
+  }
+  return done;
+}
+
 let working = false;
 
 /** One round, on a timer: fill the line (when on), start the calls that are due, ask about calls with no news. */
@@ -1635,7 +1781,7 @@ export async function callTick(): Promise<void> {
   working = true;
   try {
     let s = await getCallSettings();
-    const ready = isSetUp(s, !!(await voiceKey()));
+    const ready = await readyToCall(s);
     // switched off until a day (holidays): on that day it switches itself back on
     if (!s.isOn && s.resumeAt && Date.parse(s.resumeAt) <= Date.now() && ready) {
       await saveCallSettings({ isOn: true, resumeAt: '' });
@@ -1646,6 +1792,7 @@ export async function callTick(): Promise<void> {
       if (s.isOn) await queueReady();
       await placeDue(); // calls an admin asked for go out even when "by itself" is off
       await askAboutStuck();
+      await readTelnyxCalls();
     }
     await demoTick(); // demos promised on the phone are made and emailed
   } catch (err) {
