@@ -17,7 +17,9 @@ interface State {
   hasNumber: boolean;
   fromNumber: string;
   line: 'auto' | 'telnyx' | 'retell';
-  telnyx: { hasKey: boolean; number: string; ready: boolean; voice: string };
+  telnyx: { hasKey: boolean; number: string; ready: boolean; voice: string; balance?: { balance: number; available: number; currency: string } | null };
+  lines?: { retell: { minutes: number; calls: number }; telnyx: { minutes: number; calls: number } };
+  publicPhone?: string;
   setUp: boolean;
   on: boolean;
   resumeAt?: string;
@@ -245,6 +247,26 @@ export default function CallAgentPage() {
         {tile('Minutes used', s.minutes)}
       </div>
 
+      {s.lines && (
+        <div className={`${panel} p-4 mb-4 grid sm:grid-cols-3 gap-3`}>
+          <div>
+            <p className="text-sm text-[#b3ae9f]">First line (Retell)</p>
+            <p className="text-[16px] text-[#f6f4ee]">{s.lines.retell.calls} calls · {s.lines.retell.minutes} min</p>
+          </div>
+          <div>
+            <p className="text-sm text-[#b3ae9f]">Cheaper line (Telnyx)</p>
+            <p className="text-[16px] text-[#f6f4ee]">{s.lines.telnyx.calls} calls · {s.lines.telnyx.minutes} min</p>
+          </div>
+          <div>
+            <p className="text-sm text-[#b3ae9f]">Telnyx balance</p>
+            <p className="text-[16px] text-[#f6f4ee]">
+              {s.telnyx?.balance ? `$${s.telnyx.balance.available.toFixed(2)} left` : s.telnyx?.hasKey ? 'Could not read it right now' : 'Add the Telnyx key first'}
+              {s.telnyx?.balance ? <span className="text-sm text-[#b3ae9f]"> · about {Math.floor(s.telnyx.balance.available / 0.07)} min of calls</span> : null}
+            </p>
+          </div>
+        </div>
+      )}
+
       <div className={`${panel} p-4 mb-4`}>
         <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
           <p className="text-[18px] font-semibold">Leads from the calls</p>
@@ -409,7 +431,7 @@ export default function CallAgentPage() {
       <h2 className="text-xl font-medium mb-3">When people call you</h2>
       <div className={`${panel} p-4 sm:p-5 mb-6`}>
         <p className="text-[16px] text-[#e2ded2]">
-          {s.answers ? `${s.agentName} answers ${s.fromNumber}, explains what Greatodeal does, and takes a message for you. ` : 'Press "Set up the agent" first. Then the agent answers your number. '}
+          {s.answers ? `${s.agentName} answers ${s.publicPhone || s.fromNumber}, explains what Greatodeal does, and takes a message for you. ` : 'Press "Set up the agent" first. Then the agent answers your number. '}
           <span className="font-semibold text-[#f6f4ee]">{s.incoming}</span> {s.incoming === 1 ? 'call' : 'calls'} so far. <Link href="/admin/dashboard/calls" className="text-[#8fd18c] hover:underline">See them on the Calls page.</Link>
         </p>
         <label className="flex items-start gap-3 cursor-pointer mt-3">

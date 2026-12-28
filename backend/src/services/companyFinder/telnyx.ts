@@ -236,3 +236,21 @@ export async function analyse(transcript: string, fields: Array<{ name: string; 
   for (const f of fields) if (j?.[f.name] !== undefined && j[f.name] !== null) custom[f.name] = j[f.name];
   return { summary: String(j?.call_summary || '').slice(0, 4000), custom };
 }
+
+type Balance = { balance: number; available: number; currency: string };
+let balanceSeen: { at: number; value: Balance | null } = { at: 0, value: null };
+
+/** The money left on the cheaper line (asked at most once a minute). null when it cannot be read. */
+export async function balance(): Promise<Balance | null> {
+  if (Date.now() - balanceSeen.at < 60_000) return balanceSeen.value;
+  let value: Balance | null = null;
+  try {
+    const d = (await tx.call('GET', '/balance'))?.data || {};
+    const n = (v: unknown) => (Number.isFinite(Number(v)) ? Math.round(Number(v) * 100) / 100 : 0);
+    value = { balance: n(d.balance), available: n(d.available_credit ?? d.balance), currency: String(d.currency || 'USD') };
+  } catch {
+    value = null;
+  }
+  balanceSeen = { at: Date.now(), value };
+  return value;
+}

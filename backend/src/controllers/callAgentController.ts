@@ -5,7 +5,7 @@ import {
   askAboutStuck, createHandDemo, demoActivityOf, blocked, callable, callByHand, CallError, cleanNumber, approveDemo, countryList, crmAccess, crmReady, demoTraining, engineKeys, engineStatus, engineVoiceSetup, openDemo, trainDemo, demoPreview, holdDemo, makeDemo, outside, saveCrm, daysOf, e164, getCallSettings, hook, HOOK_URL, hoursOf, hoursText, isSetUp,
   isWarm, leadTemp, missingWords, nextTime, OUTCOMES, parseHours, queueReady, readyToCall, retime, saveCallSettings, saveVoiceKey, sendInfoAgain, setup, signatureOk, takeBack, telnyxSetUp, testCall, voiceKey,
 } from '../services/companyFinder/callAgent';
-import { saveTelnyxKey, telnyxKey, TelnyxError } from '../services/companyFinder/telnyx';
+import { balance as telnyxBalance, saveTelnyxKey, telnyxKey, TelnyxError } from '../services/companyFinder/telnyx';
 import { timeZoneFor } from '../services/companyFinder/country';
 import { fromRow, isId } from '../services/companyFinder/pgStore';
 import { typeWords } from '../services/companyFinder/pitch';
@@ -43,6 +43,10 @@ async function state() {
        FROM company_calls`
     )
   ).rows[0];
+  const byLine = (await db().query(`SELECT COALESCE(provider, 'retell') AS provider, (COALESCE(sum(seconds), 0) / 60)::int AS minutes, count(*) FILTER (WHERE status = 'done')::int AS calls
+    FROM company_calls WHERE ${REAL} GROUP BY 1`)).rows;
+  const lineOf = (p: string) => { const r = byLine.find((x) => x.provider === p); return { minutes: Number(r?.minutes || 0), calls: Number(r?.calls || 0) }; };
+  const telnyxReady = telnyxSetUp(s, hasTelnyxKey);
   const outcomes = (await db().query(`SELECT outcome, count(*)::int AS n FROM company_calls WHERE ${REAL} AND status = 'done' AND outcome <> '' GROUP BY outcome ORDER BY n DESC`)).rows;
   const perDay = (
     await db().query(
@@ -67,8 +71,8 @@ async function state() {
       count(*) FILTER (WHERE demo_state = 'approved')::int AS approved, count(*) FILTER (WHERE demo_state = 'sent')::int AS sent,
       count(*) FILTER (WHERE demo_state = 'held')::int AS held, count(*) FILTER (WHERE demo_state = '' AND demo_note LIKE 'Not sent%')::int AS failed FROM company_calls`)).rows[0],
     hasKey, hasNumber: !!s.fromNumber, fromNumber: s.fromNumber, setUp: isSetUp(s, hasKey, hasTelnyxKey),
-    line: s.line, telnyx: { hasKey: hasTelnyxKey, number: s.telnyxNumber, ready: telnyxSetUp(s, hasTelnyxKey), voice: s.telnyxVoice }, on: s.isOn, resumeAt: s.resumeAt, warmOnly: s.warmOnly, countries: countryList(s.countries).join(', '),
-    callDays: daysOf(s), callHours: hoursText(hoursOf(s)), tries: s.tries, agentName: s.agentName, hookUrl: HOOK_URL, answers: !!s.inboundAgentId, shown: s.showNumber,
+    line: s.line, telnyx: { hasKey: hasTelnyxKey, number: s.telnyxNumber, ready: telnyxReady, voice: s.telnyxVoice, balance: hasTelnyxKey ? await telnyxBalance() : null }, lines: { retell: lineOf('retell'), telnyx: lineOf('telnyx') }, publicPhone: publicPhoneOf(s, telnyxReady), on: s.isOn, resumeAt: s.resumeAt, warmOnly: s.warmOnly, countries: countryList(s.countries).join(', '),
+    callDays: daysOf(s), callHours: hoursText(hoursOf(s)), tries: s.tries, agentName: s.agentName, hookUrl: HOOK_URL, answers: !!s.inboundAgentId || (telnyxReady && !!s.telnyxInboundAssistantId), shown: s.showNumber,
     ...fromRow(n), outcomes, days: perDay,
     canCallNow: rows.filter((r) => !blocked(r, history.get(r.id) || [], s, false, now)).length,
   };
@@ -480,7 +484,7 @@ export const listCalls = async (req: Request, res: Response): Promise<void> => {
           phone: (r.mode === 'inbound' ? r.from_number : r.to_number) || r.phone || '', status: r.status, mode: r.mode, callAfter: r.call_after,
           localTime: r.company_id ? localClock(r.call_after, timeZoneFor(r.country_code, r.search_lon)) : '', startedAt: r.started_at, seconds: r.seconds, outcome: r.outcome,
           summary: r.summary, nextStep: r.next_step, contactName: r.contact_name, contactEmail: r.contact_email, callbackTime: r.callback_time, transcript: r.transcript,
-          recordingUrl: r.recording_url, error: r.error, infoNote: r.info_note, demoNote: r.demo_note || '', demoUrl: r.demo_url || '', demoState: r.demo_state || '', demoSendAt: r.demo_send_at || null, hasDemo: !!r.demo_id, demoActivity: did.get(Number(r.id))?.items || [], demoActivityTotal: did.get(Number(r.id))?.total || 0,
+          provider: r.provider || 'retell', recordingUrl: r.recording_url, error: r.error, infoNote: r.info_note, demoNote: r.demo_note || '', demoUrl: r.demo_url || '', demoState: r.demo_state || '', demoSendAt: r.demo_send_at || null, hasDemo: !!r.demo_id, demoActivity: did.get(Number(r.id))?.items || [], demoActivityTotal: did.get(Number(r.id))?.total || 0,
           demoLocal: r.demo_send_at && r.company_id ? localClock(r.demo_send_at, timeZoneFor(r.country_code, r.search_lon)) : '', leadScore: r.lead_score, leadTemp: leadTemp(r.lead_score), leadReason: r.lead_reason, tries: r.company_id ? r.tries : 1,
         })),
       },
@@ -493,6 +497,12 @@ export const listCalls = async (req: Request, res: Response): Promise<void> => {
 
 /* ---------- no login ---------- */
 
+/** The number people are given to call: the cheaper line's when it answers (unless "first line only"), else the first line's. */
+function publicPhoneOf(s: Awaited<ReturnType<typeof getCallSettings>>, telnyxReady: boolean): string {
+  if (s.line !== 'retell' && telnyxReady && s.telnyxInboundAssistantId && s.telnyxNumber) return s.telnyxNumber;
+  return s.inboundAgentId ? s.fromNumber : '';
+}
+
 /** The number shown on the Contact page: only when an admin turned it on and the answering agent exists. */
 export const publicNumber = async (_req: Request, res: Response): Promise<void> => {
   try {
@@ -502,7 +512,7 @@ export const publicNumber = async (_req: Request, res: Response): Promise<void> 
     }
     await ensureFinderSchema(db());
     const s = await getCallSettings();
-    res.json({ success: true, data: { phone: s.showNumber && s.inboundAgentId ? s.fromNumber : '' } });
+    res.json({ success: true, data: { phone: s.showNumber ? publicPhoneOf(s, telnyxSetUp(s, !!(await telnyxKey()))) : '' } });
   } catch {
     res.json({ success: true, data: { phone: '' } });
   }

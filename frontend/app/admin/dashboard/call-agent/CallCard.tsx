@@ -8,6 +8,7 @@ import { plainButton, when } from '../find-companies/shared';
 
 export interface CallRow {
   id: string;
+  provider?: string;
   companyId: string;
   name: string;
   town: string;
@@ -219,7 +220,7 @@ export default function CallCard({ call, demoFirst = false }: { call: CallRow; d
         <div className="min-w-0">
           <p className="text-[18px] font-semibold text-[#f6f4ee]">{call.name}</p>
           <p className="text-sm text-[#b3ae9f]">
-            {[call.mode === 'demo' ? 'Demo made by hand' : '', [call.town, call.country].filter(Boolean).join(', '), call.phone, when(call.startedAt), call.seconds > 0 ? length(call.seconds) : '', call.tries > 1 ? `call ${call.tries}` : '']
+            {[call.mode === 'demo' ? 'Demo made by hand' : '', [call.town, call.country].filter(Boolean).join(', '), call.phone, when(call.startedAt), call.seconds > 0 ? length(call.seconds) : '', call.tries > 1 ? `call ${call.tries}` : '', call.provider === 'telnyx' ? 'Telnyx line' : call.mode === 'demo' ? '' : 'Retell line']
               .filter(Boolean).join(' · ')}
           </p>
         </div>
