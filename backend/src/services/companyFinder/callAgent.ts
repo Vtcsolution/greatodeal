@@ -812,6 +812,8 @@ async function setupTelnyx(s: CallSettings, sales: string): Promise<void> {
   const model = s.telnyxModel || telnyx.DEFAULT_TELNYX_MODEL;
   const appId = await telnyx.ensureApp(s.telnyxAppId, TEXML_URL);
   await saveCallSettings({ telnyxAppId: appId, telnyxVoice: voice });
+  const outbound = await telnyx.ensureOutbound(appId, TEXML_URL); // calls cannot go out without it
+  if (outbound) console.error('callAgent telnyx outbound profile:', outbound.slice(0, 200));
   const assistantId = await telnyx.makeAssistant(s.telnyxAssistantId, {
     name: `Greatodeal company calls (${s.agentName})`, model, instructions: prompt(sales), greeting: beginMessage(), voice, minutes: 6,
   });

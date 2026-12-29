@@ -713,6 +713,11 @@ const MIGRATIONS: Array<{ id: string; statements: string[] }> = [
         bytes BYTEA NOT NULL, call_id INTEGER, created_at TIMESTAMPTZ NOT NULL DEFAULT now(), UNIQUE (demo_id, kind))`,
     ],
   },
+  {
+    // a sample call that could not be placed is shown apart from the agent's own state (the number still answers)
+    id: '024_phone_demo_sample_error',
+    statements: [`ALTER TABLE phone_demos ADD COLUMN sample_error TEXT NOT NULL DEFAULT ''`],
+  },
 ];
 
 let ready: Promise<void> | null = null;

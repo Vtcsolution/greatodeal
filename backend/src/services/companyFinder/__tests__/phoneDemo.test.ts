@@ -197,6 +197,8 @@ test('phone demo: calls, emergency alert, booking in Central Time for a caller f
   tx.call = async (method: string, path: string, body?: any) => {
     sent.push({ method, path, body });
     if (path.startsWith('/text-to-speech/voices')) return { data: [{ id: 'Inworld.US.M', gender: 'male', language: 'en-US' }] };
+    if (path === '/texml_applications/app1' && method === 'GET') return { data: { id: 'app1', friendly_name: 'Greatodeal AI calls', voice_url: 'https://x/texml' } };
+    if (path.startsWith('/outbound_voice_profiles')) return { data: [{ id: 'ovp1', enabled: true }] };
     if (method === 'POST' && path === '/ai/assistants') return { data: { id: 'caller-1' } };
     if (path.startsWith('/texml/ai_calls/')) return { data: { call_sid: 'CA1' } };
     return {};
@@ -205,6 +207,10 @@ test('phone demo: calls, emergency alert, booking in Central Time for a caller f
   await phoneDemoTick(night);
   d = (await getDemo(d0.id))!;
   assert.equal(d.samplePending, 'emergency');
+  // the application gets an outbound profile first (Telnyx refuses outgoing calls without one)
+  const patched = sent.find((x) => x.method === 'PATCH' && x.path === '/texml_applications/app1')!;
+  assert.equal(patched.body.outbound.outbound_voice_profile_id, 'ovp1');
+  assert.equal(patched.body.voice_url, 'https://x/texml');
   const dialed = sent.find((x) => x.path.startsWith('/texml/ai_calls/'))!;
   assert.equal(dialed.body.From, '+12139538800');
   assert.equal(dialed.body.To, '+17135550100');

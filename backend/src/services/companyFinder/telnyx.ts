@@ -118,6 +118,32 @@ export async function ensureApp(appId: string, voiceUrl: string): Promise<string
   return id;
 }
 
+/**
+ * Calls can go out through the application only when it has an outbound voice profile (Telnyx error 10010).
+ * Uses the account's first profile, or makes one, and puts it on the application. '' when done, else why not.
+ */
+export async function ensureOutbound(appId: string, voiceUrl: string): Promise<string> {
+  try {
+    const app = (await tx.call('GET', `/texml_applications/${appId}`))?.data || {};
+    if (app?.outbound?.outbound_voice_profile_id) return '';
+    const list = await tx.call('GET', '/outbound_voice_profiles?page[size]=20');
+    let profile = String((Array.isArray(list?.data) ? list.data : []).find((p: any) => p.enabled !== false)?.id || '');
+    if (!profile) {
+      const made = await tx.call('POST', '/outbound_voice_profiles', {
+        name: 'Greatodeal AI calls', traffic_type: 'conversational', service_plan: 'global', enabled: true,
+        whitelisted_destinations: ['US', 'CA', 'GB', 'AU', 'AE', 'IE', 'NZ', 'DE', 'FR', 'NL', 'ES', 'IT'],
+      });
+      profile = idOf(made);
+    }
+    if (!profile) return 'Telnyx did not give an outbound voice profile.';
+    const body = { friendly_name: app.friendly_name || 'Greatodeal AI calls', voice_url: app.voice_url || voiceUrl, outbound: { outbound_voice_profile_id: profile } };
+    await tx.call('PATCH', `/texml_applications/${appId}`, body);
+    return '';
+  } catch (err) {
+    return err instanceof Error ? err.message : 'The outbound profile could not be set.';
+  }
+}
+
 /** The number answers through our application. Best effort: '' when done, else why not. */
 export async function linkNumber(number: string, appId: string): Promise<string> {
   try {

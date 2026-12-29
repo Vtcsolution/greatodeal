@@ -147,7 +147,7 @@ export interface PhoneDemo {
   id: number; token: string; hookSecret: string; business: string; kind: string; city: string; prospectName: string; ownerName: string;
   number: string; days: number[]; daysText: string; hours: Hours; hoursText: string; timeZone: string; alertEmail: string; alertWhatsapp: boolean;
   assistantId: string; setupSig: string; setupError: string; setUpAt: string; samplesOn: boolean; callerAssistantId: string;
-  samplePending: string; sampleStartedAt: string; sampleTries: number; active: boolean;
+  samplePending: string; sampleStartedAt: string; sampleTries: number; sampleError: string; active: boolean;
 }
 
 export function demoOf(r: any): PhoneDemo {
@@ -158,7 +158,7 @@ export function demoOf(r: any): PhoneDemo {
     timeZone: validZone(r.time_zone) ? r.time_zone : 'America/Chicago', alertEmail: r.alert_email, alertWhatsapp: !!r.alert_whatsapp,
     assistantId: r.assistant_id, setupSig: r.setup_sig, setupError: r.setup_error, setUpAt: r.set_up_at ? new Date(r.set_up_at).toISOString() : '',
     samplesOn: !!r.samples_on, callerAssistantId: r.caller_assistant_id, samplePending: r.sample_pending,
-    sampleStartedAt: r.sample_started_at ? new Date(r.sample_started_at).toISOString() : '', sampleTries: Number(r.sample_tries) || 0, active: !!r.active,
+    sampleStartedAt: r.sample_started_at ? new Date(r.sample_started_at).toISOString() : '', sampleTries: Number(r.sample_tries) || 0, sampleError: r.sample_error || '', active: !!r.active,
   };
 }
 
@@ -814,12 +814,13 @@ export async function samplesMissing(demoId: number): Promise<SampleKind[]> {
 /** One sample call at a time, by itself, until both are kept. */
 async function sampleTick(d: PhoneDemo, now: Date): Promise<void> {
   if (!d.samplesOn || !d.number || !d.assistantId || d.setupError) return;
+  const started = Date.parse(d.sampleStartedAt) || 0;
   if (d.samplePending) {
-    const started = Date.parse(d.sampleStartedAt) || 0;
     if (now.getTime() - started < SAMPLE_GIVE_UP_MS) return; // still going or being read
     await db().query(`UPDATE phone_demos SET sample_pending = '', sample_started_at = NULL WHERE id = $1`, [d.id]);
     return;
   }
+  if (d.sampleError && now.getTime() - started < 5 * 60 * 1000) return; // the last try failed: wait a little
   const missing = await samplesMissing(d.id);
   if (!missing.length || d.sampleTries >= MAX_SAMPLE_TRIES) return;
   const s = await getCallSettings();
@@ -827,18 +828,21 @@ async function sampleTick(d: PhoneDemo, now: Date): Promise<void> {
   const kind = missing[0];
   await db().query('UPDATE phone_demos SET sample_pending = $2, sample_started_at = now(), sample_tries = sample_tries + 1 WHERE id = $1', [d.id, kind]);
   try {
+    const outbound = await telnyx.ensureOutbound(s.telnyxAppId, TEXML_URL);
+    if (outbound) throw new telnyx.TelnyxError(outbound);
     const caller = await ensureCaller(d, s.telnyxModel || telnyx.DEFAULT_TELNYX_MODEL);
     await telnyx.startCall(s.telnyxAppId, caller, s.telnyxNumber, d.number, { scenario: SCENARIOS[kind] });
+    await db().query(`UPDATE phone_demos SET sample_error = '' WHERE id = $1`, [d.id]);
   } catch (err) {
     const message = err instanceof Error ? err.message : 'unknown';
     console.error('phoneDemo sample call error:', message.slice(0, 200));
-    await db().query(`UPDATE phone_demos SET sample_pending = '', sample_started_at = NULL, setup_error = $2 WHERE id = $1`, [d.id, `Sample call: ${message}`.slice(0, 300)]);
+    await db().query(`UPDATE phone_demos SET sample_pending = '', sample_error = $2 WHERE id = $1`, [d.id, message.slice(0, 300)]);
   }
 }
 
 /** The admin asks for the two sample calls again (the old MP3s stay until the new ones are good). */
 export async function redoSamples(id: number): Promise<void> {
-  await db().query(`UPDATE phone_demos SET sample_tries = 0, sample_pending = '', sample_started_at = NULL, setup_error = '' WHERE id = $1`, [id]);
+  await db().query(`UPDATE phone_demos SET sample_tries = 0, sample_pending = '', sample_started_at = NULL, sample_error = '' WHERE id = $1`, [id]);
   await db().query(`DELETE FROM phone_demo_files WHERE demo_id = $1 AND kind LIKE 'sample_%'`, [id]);
 }
 
@@ -853,6 +857,7 @@ export async function phoneDemoTick(now: Date = new Date()): Promise<void> {
     if (!(await telnyx.telnyxKey())) return;
     const s = await getCallSettings();
     const model = s.telnyxModel || telnyx.DEFAULT_TELNYX_MODEL;
+    await db().query(`UPDATE phone_demos SET setup_error = '' WHERE setup_error LIKE 'Sample call:%'`); // older builds put sample failures here
     for (const d of await listDemos()) {
       if (!d.active) continue;
       if (d.setupSig !== setupSignature(d, model) && !(d.setupError && d.setUpAt && now.getTime() - Date.parse(d.setUpAt) < 30 * 60 * 1000)) {

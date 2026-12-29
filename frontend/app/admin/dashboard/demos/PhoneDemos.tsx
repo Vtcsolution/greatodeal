@@ -14,7 +14,7 @@ interface DemoFile { kind: string; name: string; size: number; created_at: strin
 interface PhoneDemo {
   id: number; token: string; business: string; city: string; prospectName: string; ownerName: string; number: string; daysText: string; hoursText: string;
   timeZone: string; alertEmail: string; alertWhatsapp: boolean; assistantId: string; setupError: string; setUpAt: string; samplesOn: boolean;
-  samplePending: string; sampleTries: number; hoursSentence: string; openNow: boolean; nowText: string; publicPath: string;
+  samplePending: string; sampleTries: number; sampleError: string; hoursSentence: string; openNow: boolean; nowText: string; publicPath: string;
   calls: DemoCall[]; bookings: Booking[]; files: DemoFile[];
 }
 interface Offer { number: string; city: string; monthly: string; upfront: string; currency: string }
@@ -225,6 +225,7 @@ function DemoCard({ d, reload }: { d: PhoneDemo; reload: () => Promise<void> }) 
             </div>
           );
         })}
+        {d.sampleError && <p className="text-[15px] text-[#e0b84a]">The last sample call could not start: {d.sampleError} It is tried again by itself in a few minutes.</p>}
         <button className={plainButton} disabled={!!busy || !ready} onClick={() => { if (window.confirm('Make both sample calls again? The current MP3s are replaced.')) run('redo', () => phoneDemoApi.redoSamples(d.id), 'The sample calls are made again in the next few minutes.'); }}>
           {spin('redo')} Make the sample calls again
         </button>
