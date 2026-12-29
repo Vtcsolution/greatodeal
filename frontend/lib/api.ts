@@ -1,6 +1,7 @@
 import axios from 'axios';
 
 const API_BASE = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5001';
+export const apiBase = API_BASE;
 
 export const api = axios.create({
   baseURL: `${API_BASE}/api`,
@@ -257,6 +258,18 @@ export const callAgentApi = {
   saveCrm: (data: { url?: string; key?: string }) => api.put('/calls/crm', data),
   list: (params: Record<string, unknown>) => api.get('/calls/list', { params }),
   publicNumber: () => api.get('/calls/number'),
+};
+
+export const phoneDemoApi = {
+  list: () => api.get('/phone-demos'),
+  save: (id: number, data: Record<string, unknown>) => api.put(`/phone-demos/${id}`, data),
+  setup: (id: number) => api.post(`/phone-demos/${id}/setup`, undefined, { timeout: 120000 }),
+  redoSamples: (id: number) => api.post(`/phone-demos/${id}/samples`),
+  numbers: (area: string) => api.get('/phone-demos/numbers', { params: { area } }),
+  buy: (id: number, number: string) => api.post(`/phone-demos/${id}/buy`, { number }, { timeout: 120000 }),
+  recording: (callId: number) => api.get(`/phone-demos/calls/${callId}/recording`, { responseType: 'blob' }),
+  file: (id: number, kind: string) => api.get(`/phone-demos/${id}/files/${kind}`, { responseType: 'blob' }),
+  publicView: (token: string) => api.get(`/phone-demo/public/${token}`),
 };
 
 export const pageContentApi = {

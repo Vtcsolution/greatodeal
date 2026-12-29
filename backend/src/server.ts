@@ -31,6 +31,7 @@ import pageContentRoutes from './routes/pageContentRoutes';
 import companyFinderRoutes from './routes/companyFinderRoutes';
 import companyMailRoutes from './routes/companyMailRoutes';
 import callAgentRoutes, { callHookRouter } from './routes/callAgentRoutes';
+import phoneDemoRoutes, { phoneDemoPublicRouter } from './routes/phoneDemoRoutes';
 import hiringRoutes from './routes/hiringRoutes';
 import linkedinDmRoutes from './routes/linkedinDmRoutes';
 import growthRoutes from './routes/growthRoutes';
@@ -57,6 +58,8 @@ app.use(express.urlencoded({ extended: true, limit: '10mb' }));
 
 // Reading is allowed often (the admin pages refresh themselves every few seconds, in several tabs); writing stays tight.
 const limiter = rateLimit({ windowMs: 15 * 60 * 1000, max: (req) => (req.method === 'GET' ? 3000 : 200) });
+// The voice line asks these during calls (several per call): before the rate limit. Each address holds a long secret.
+app.use('/api/phone-demo', phoneDemoPublicRouter);
 app.use('/api/', limiter);
 
 app.use('/uploads', express.static(path.join(__dirname, '../uploads')));
@@ -81,6 +84,7 @@ app.use('/api/page-content', pageContentRoutes);
 app.use('/api/companies', companyFinderRoutes);
 app.use('/api/company-mail', companyMailRoutes);
 app.use('/api/calls', callAgentRoutes);
+app.use('/api/phone-demos', phoneDemoRoutes);
 app.use('/api/hiring', hiringRoutes);
 app.use('/api/linkedin-dms', linkedinDmRoutes);
 app.use('/api/growth', growthRoutes);

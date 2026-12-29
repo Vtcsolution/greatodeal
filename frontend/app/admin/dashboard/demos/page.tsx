@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { Check, Loader2 } from 'lucide-react';
 import { callAgentApi } from '@/lib/api';
 import CallCard, { CallRow } from '../call-agent/CallCard';
+import PhoneDemos from './PhoneDemos';
 import { apiMessage, errorBox, input, label, panel, plainButton, primaryButton, textarea } from '../find-companies/shared';
 
 interface Engine { ok: boolean; message: string; chat: boolean; voice: boolean; voiceKey: boolean; voicePublicKey: boolean; voiceAgents: number; voiceAgentsOf: number; demos: number }
@@ -78,6 +79,8 @@ export default function DemosPage() {
 
       {error && <div className={`${errorBox} mb-4`}>{error}</div>}
       {note && <p className="mb-4 text-[16px] text-[#8fd18c]">{note}</p>}
+
+      <PhoneDemos />
 
       <NewDemo busy={busy} run={run} engineOk={!!e?.ok} onMade={() => { setOnly('any'); setPage(1); }} />
       {!s && !error && <p className="flex items-center gap-2 text-[#b3ae9f]"><Loader2 className="w-4 h-4 animate-spin" /> Loading</p>}

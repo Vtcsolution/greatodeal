@@ -9,6 +9,7 @@ import { balance as telnyxBalance, saveTelnyxKey, telnyxKey, TelnyxError } from 
 import { timeZoneFor } from '../services/companyFinder/country';
 import { fromRow, isId } from '../services/companyFinder/pgStore';
 import { typeWords } from '../services/companyFinder/pitch';
+import { answerFor } from '../services/companyFinder/phoneDemo';
 
 /** Admin, AI call agent: the "Call agent" and "Calls" pages, and the voice platform's messages about calls. */
 
@@ -566,8 +567,12 @@ export const telnyxTexml = async (req: Request, res: Response): Promise<void> =>
       const s = await getCallSettings();
       assistant = s.telnyxInboundAssistantId || s.telnyxAssistantId;
       const from = cleanNumber(String(req.body?.From || req.query?.From || ''));
+      const to = String(req.body?.To || req.query?.To || '');
       const direction = String(req.body?.Direction || req.query?.Direction || '').toLowerCase();
-      if (assistant && from && !direction.startsWith('outbound')) {
+      // a call to one of the phone-demo numbers: answered by that demo's own agent, kept with the demo
+      const demoAgent = await answerFor(to, from, String(req.body?.CallSid || req.query?.CallSid || ''), direction);
+      if (demoAgent) assistant = demoAgent;
+      else if (assistant && from && !direction.startsWith('outbound')) {
         // kept from the start, like a call to the first line; its words are read when it ends
         await db().query(`INSERT INTO company_calls (company_id, status, mode, provider, provider_call_id, from_number, to_number, started_at) VALUES (NULL, 'calling', 'inbound', 'telnyx', $1, $2, $3, now())`,
           [String(req.body?.CallSid || req.query?.CallSid || '').slice(0, 80), from.slice(0, 24), cleanNumber(String(req.body?.To || req.query?.To || '')).slice(0, 24)]);

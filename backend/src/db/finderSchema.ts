@@ -684,6 +684,35 @@ const MIGRATIONS: Array<{ id: string; statements: string[] }> = [
       `ALTER TABLE call_settings ADD COLUMN telnyx_model TEXT NOT NULL DEFAULT ''`,
     ],
   },
+  {
+    // phone demos: a prospect's business gets its own number, answered by an after-hours agent made for it.
+    // Its calls (recording, summary, hot/warm/cold), the visits it booked, and the sample-call MP3s are kept here.
+    id: '023_phone_demos',
+    statements: [
+      `CREATE TABLE phone_demos (
+        id SERIAL PRIMARY KEY, token TEXT NOT NULL UNIQUE, hook_secret TEXT NOT NULL UNIQUE, business TEXT NOT NULL, kind TEXT NOT NULL DEFAULT 'hvac',
+        city TEXT NOT NULL DEFAULT '', prospect_name TEXT NOT NULL DEFAULT '', owner_name TEXT NOT NULL DEFAULT 'the owner', number TEXT NOT NULL DEFAULT '',
+        days TEXT NOT NULL DEFAULT '0,1,2,3,4,5', hours TEXT NOT NULL DEFAULT '08:00-18:00', time_zone TEXT NOT NULL DEFAULT 'America/Chicago',
+        alert_email TEXT NOT NULL DEFAULT '', alert_whatsapp BOOLEAN NOT NULL DEFAULT true, assistant_id TEXT NOT NULL DEFAULT '', setup_sig TEXT NOT NULL DEFAULT '',
+        setup_error TEXT NOT NULL DEFAULT '', set_up_at TIMESTAMPTZ, samples_on BOOLEAN NOT NULL DEFAULT true, caller_assistant_id TEXT NOT NULL DEFAULT '',
+        sample_pending TEXT NOT NULL DEFAULT '', sample_started_at TIMESTAMPTZ, sample_tries INTEGER NOT NULL DEFAULT 0, active BOOLEAN NOT NULL DEFAULT true,
+        created_at TIMESTAMPTZ NOT NULL DEFAULT now(), updated_at TIMESTAMPTZ NOT NULL DEFAULT now())`,
+      `CREATE TABLE phone_demo_calls (
+        id SERIAL PRIMARY KEY, demo_id INTEGER NOT NULL, status TEXT NOT NULL DEFAULT 'calling', call_sid TEXT NOT NULL DEFAULT '', call_control_id TEXT NOT NULL DEFAULT '',
+        conversation_id TEXT NOT NULL DEFAULT '', from_number TEXT NOT NULL DEFAULT '', to_number TEXT NOT NULL DEFAULT '', sample TEXT NOT NULL DEFAULT '',
+        started_at TIMESTAMPTZ NOT NULL DEFAULT now(), ended_at TIMESTAMPTZ, duration_sec INTEGER NOT NULL DEFAULT 0, transcript TEXT NOT NULL DEFAULT '',
+        summary TEXT NOT NULL DEFAULT '', label TEXT NOT NULL DEFAULT '', details JSONB NOT NULL DEFAULT '{}', emergency BOOLEAN NOT NULL DEFAULT false,
+        alerted_at TIMESTAMPTZ, booked TEXT NOT NULL DEFAULT '', recording BYTEA, recording_mime TEXT NOT NULL DEFAULT '', recording_tries INTEGER NOT NULL DEFAULT 0)`,
+      `CREATE INDEX phone_demo_calls_demo ON phone_demo_calls (demo_id, started_at)`,
+      `CREATE TABLE phone_demo_bookings (
+        id SERIAL PRIMARY KEY, demo_id INTEGER NOT NULL, call_id INTEGER, slot_start TIMESTAMPTZ NOT NULL, slot_text TEXT NOT NULL DEFAULT '',
+        name TEXT NOT NULL DEFAULT '', phone TEXT NOT NULL DEFAULT '', area TEXT NOT NULL DEFAULT '', problem TEXT NOT NULL DEFAULT '',
+        down_since TEXT NOT NULL DEFAULT '', emergency BOOLEAN NOT NULL DEFAULT false, created_at TIMESTAMPTZ NOT NULL DEFAULT now())`,
+      `CREATE TABLE phone_demo_files (
+        id SERIAL PRIMARY KEY, demo_id INTEGER NOT NULL, kind TEXT NOT NULL, name TEXT NOT NULL DEFAULT '', mime TEXT NOT NULL DEFAULT 'audio/mpeg',
+        bytes BYTEA NOT NULL, call_id INTEGER, created_at TIMESTAMPTZ NOT NULL DEFAULT now(), UNIQUE (demo_id, kind))`,
+    ],
+  },
 ];
 
 let ready: Promise<void> | null = null;
