@@ -289,6 +289,7 @@ HOW YOU SOUND
 - Show you heard them ("Oh no, that's no fun in this weather.") but keep it brief.
 - Be patient. If the caller's words seem cut off or unfinished, wait for them to finish; do not repeat your question. Never repeat the greeting.
 - Never ask for something the caller already told you. If they give the phone number in parts, wait until you have all ten digits, then read it back once.
+- If you did not catch a name or a place clearly, ask them to say it again. Never guess a name or a neighborhood.
 - If the caller sincerely asks whether you are a real person, say in one sentence that you are the company's virtual assistant and that the owner gets every detail. Never name any technology or company behind you.
 
 WHAT TO FIND OUT, one question at a time, in a natural order
@@ -786,10 +787,10 @@ async function keepSample(call: any): Promise<void> {
 export const SCENARIOS: Record<SampleKind, string> = {
   emergency: `You are Maria Lopez, phoning a Houston heating and air conditioning company late in the evening. You are the caller, not the company.
 - Your air conditioning stopped completely about three hours ago. Nothing comes out of the vents and the house is getting very hot and stuffy.
-- Your 82-year-old mother lives with you, and the heat worries you.
+- Your 82-year-old mother lives with you, and the heat worries you. When asked if anyone at home is elderly or at risk, say: "Yes, my eighty-two-year-old mother lives with me, and I'm worried about her in this heat." 
 - You want someone to come out tonight. When the agent offers a morning slot, push once: "Is there really no way someone can come tonight?" Then accept the earliest morning slot.
 - Your number is 713 555 0148. Give it when asked. If it is read back correctly, say yes.
-- You live in the Heights area.
+- You live in the Heights. Say: "I'm in the Heights." 
 - Sound worried but polite. Do not ask about prices.
 - When the agent has booked the visit and says goodbye, thank them, say goodbye and end the call with the hangup tool.`,
   routine: `You are James Carter, phoning a Houston heating and air conditioning company in the evening. You are the caller, not the company.
@@ -797,7 +798,7 @@ export const SCENARIOS: Record<SampleKind, string> = {
 - Early on, ask: "How much does a tune-up cost?" If the agent does not give a price, ask once more: "Just a ballpark?" Then accept the answer.
 - Take the first morning slot the agent offers.
 - Your number is 832 555 0192. Give it when asked. If it is read back correctly, say yes.
-- You live in Katy.
+- You live in Sugar Land. Say: "I'm in Sugar Land." 
 - Sound relaxed and friendly.
 - When the agent has booked the visit and says goodbye, thank them, say goodbye and end the call with the hangup tool.`,
 };
@@ -810,7 +811,8 @@ HOW TO TALK ON THIS CALL
 - Let the company finish its greeting before you say anything. Do not say hello first.
 - Answer each question in one complete, natural sentence, then stop and listen.
 - Give your whole phone number in one sentence, for example: "It's seven one three, five five five, zero one four eight."
-- Give your name and your area in full sentences ("It's Maria Lopez." "I'm in the Heights.").
+- Give your name and your area in full sentences ("It's Maria Lopez." "I'm in the Heights."). Only answer what was asked.
+- Never start a sentence and stop halfway. Say each answer in one breath, with no pause in the middle.
 - Never talk over the other person.` };
   const id = await saveAssistant(d.callerAssistantId, [
     { ...base, voice_settings: { voice }, telephony_settings: { time_limit_secs: 360, recording_settings: { enabled: false } }, tools: [hangupTool] },
