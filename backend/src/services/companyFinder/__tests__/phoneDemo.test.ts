@@ -219,6 +219,11 @@ test('phone demo: calls, emergency alert, booking in Central Time for a caller f
   await answerFor('+17135550100', '+12139538800', 'CA1', 'inbound');
   const sampleVars = (await variablesHook(secret, { data: { payload: { telnyx_end_user_target: '+12139538800' } } }, new Date('2026-12-29T17:00:00Z')))!;
   assert.equal(sampleVars.office_status, 'closed');
+  // a visit booked on a sample call never takes a real caller's slot
+  const sampleBook = await toolHook(secret, 'book_visit', { caller: '+12139538800', slot: 'A', name: 'James Carter', phone: '8325550192', area: 'Katy' }, new Date('2026-12-29T17:00:00Z'));
+  assert.match(String(sampleBook.data.result), /Wednesday, December 30, between 8 and 10 AM Central Time/);
+  const realAfterSample = (await variablesHook(secret, { data: { payload: { telnyx_end_user_target: '+14155550100' } } }, new Date('2026-12-30T04:00:00Z')))!;
+  assert.equal(realAfterSample.slot_a, 'Wednesday, December 30, between 8 and 10 AM Central Time');
   assert.equal(sampleVars.now_text, 'Tuesday, December 29, 9 PM Central Time');
   assert.equal(sampleVars.slot_a, 'Wednesday, December 30, between 8 and 10 AM Central Time');
 

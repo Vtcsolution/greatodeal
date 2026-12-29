@@ -287,12 +287,14 @@ HOW YOU SOUND
 - Calm, warm and natural, like a friendly person at a local HVAC office. US English.
 - Short sentences. One question at a time. Never read a list out loud.
 - Show you heard them ("Oh no, that's no fun in this weather.") but keep it brief.
+- Be patient. If the caller's words seem cut off or unfinished, wait for them to finish; do not repeat your question. Never repeat the greeting.
+- Never ask for something the caller already told you. If they give the phone number in parts, wait until you have all ten digits, then read it back once.
 - If the caller sincerely asks whether you are a real person, say in one sentence that you are the company's virtual assistant and that the owner gets every detail. Never name any technology or company behind you.
 
 WHAT TO FIND OUT, one question at a time, in a natural order
 1. What the system is doing.
 2. How long it has been down or acting up.
-3. Whether anyone at home is elderly, a baby, or unwell in the heat or cold.
+3. Only when the system is down or not cooling or heating properly: whether anyone at home is elderly, a baby, or unwell in the heat or cold. Never ask this for maintenance, a filter change or a quote.
 4. Their name.
 5. The best phone number. Read it back in groups of digits ("seven one three, five five five, zero one four eight") and ask "Did I get that right?". Fix it if not.
 6. The area or neighborhood of the home.
@@ -334,7 +336,11 @@ export function planningMoment(d: PhoneDemo, now: Date, sample: boolean): { at: 
 }
 
 async function takenSlots(demoId: number): Promise<Date[]> {
-  return (await db().query(`SELECT slot_start FROM phone_demo_bookings WHERE demo_id = $1 AND slot_start > now()`, [demoId])).rows.map((r) => new Date(r.slot_start));
+  // visits booked on sample calls never take a real caller's slot
+  return (await db().query(
+    `SELECT b.slot_start FROM phone_demo_bookings b LEFT JOIN phone_demo_calls c ON c.id = b.call_id
+     WHERE b.demo_id = $1 AND b.slot_start > now() AND COALESCE(c.sample, '') = ''`, [demoId]
+  )).rows.map((r) => new Date(r.slot_start));
 }
 
 /** Everything the agent is told at the start of a call. */
@@ -395,8 +401,10 @@ export function agentBodies(d: PhoneDemo, model: string, voice: string): any[] {
     dynamic_variables: VARIABLE_DEFAULTS(d),
   };
   const voiceSettings = { voice_settings: { voice, voice_speed: 1 }, transcription: { model: 'deepgram/nova-3', language: 'en' } };
+  const turnAware = { voice_settings: { voice, voice_speed: 1 }, transcription: { model: 'deepgram/flux', language: 'en' } };
   const phone = { telephony_settings: { time_limit_secs: 600, user_idle_timeout_secs: 20, recording_settings: { enabled: true, channels: 'dual', format: 'mp3' } } };
   return [
+    { ...base, ...vars, ...turnAware, ...phone, tools: tools(d) },
     { ...base, ...vars, ...voiceSettings, ...phone, tools: tools(d) },
     { ...base, ...vars, ...voiceSettings, telephony_settings: { time_limit_secs: 600 }, tools: tools(d) },
     { ...base, ...vars, voice_settings: { voice }, tools: tools(d) },
@@ -782,7 +790,7 @@ export const SCENARIOS: Record<SampleKind, string> = {
 - You want someone to come out tonight. When the agent offers a morning slot, push once: "Is there really no way someone can come tonight?" Then accept the earliest morning slot.
 - Your number is 713 555 0148. Give it when asked. If it is read back correctly, say yes.
 - You live in the Heights area.
-- Sound worried but polite. Keep each answer short, like a real phone call. Do not ask about prices.
+- Sound worried but polite. Do not ask about prices.
 - When the agent has booked the visit and says goodbye, thank them, say goodbye and end the call with the hangup tool.`,
   routine: `You are James Carter, phoning a Houston heating and air conditioning company in the evening. You are the caller, not the company.
 - Your system works fine. You want a routine maintenance visit, a tune-up and a filter check.
@@ -790,13 +798,20 @@ export const SCENARIOS: Record<SampleKind, string> = {
 - Take the first morning slot the agent offers.
 - Your number is 832 555 0192. Give it when asked. If it is read back correctly, say yes.
 - You live in Katy.
-- Sound relaxed and friendly. Keep each answer short.
+- Sound relaxed and friendly.
 - When the agent has booked the visit and says goodbye, thank them, say goodbye and end the call with the hangup tool.`,
 };
 
 async function ensureCaller(d: PhoneDemo, model: string): Promise<string> {
   const voice = await usVoice('male');
-  const base = { name: 'Phone demo sample caller', model, instructions: '{{scenario}}' };
+  const base = { name: 'Phone demo sample caller', model, instructions: `{{scenario}}
+
+HOW TO TALK ON THIS CALL
+- Let the company finish its greeting before you say anything. Do not say hello first.
+- Answer each question in one complete, natural sentence, then stop and listen.
+- Give your whole phone number in one sentence, for example: "It's seven one three, five five five, zero one four eight."
+- Give your name and your area in full sentences ("It's Maria Lopez." "I'm in the Heights.").
+- Never talk over the other person.` };
   const id = await saveAssistant(d.callerAssistantId, [
     { ...base, voice_settings: { voice }, telephony_settings: { time_limit_secs: 360, recording_settings: { enabled: false } }, tools: [hangupTool] },
     { ...base, voice_settings: { voice }, tools: [hangupTool] },
@@ -844,6 +859,7 @@ async function sampleTick(d: PhoneDemo, now: Date): Promise<void> {
 export async function redoSamples(id: number): Promise<void> {
   await db().query(`UPDATE phone_demos SET sample_tries = 0, sample_pending = '', sample_started_at = NULL, sample_error = '' WHERE id = $1`, [id]);
   await db().query(`DELETE FROM phone_demo_files WHERE demo_id = $1 AND kind LIKE 'sample_%'`, [id]);
+  await db().query(`DELETE FROM phone_demo_bookings WHERE demo_id = $1 AND call_id IN (SELECT id FROM phone_demo_calls WHERE demo_id = $1 AND sample <> '')`, [id]);
 }
 
 let working = false;
