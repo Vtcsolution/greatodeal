@@ -243,9 +243,10 @@ export async function makeAssistant(id: string, a: AssistantInput): Promise<stri
 export async function startCall(appId: string, assistantId: string, from: string, to: string, variables: Record<string, string>, test = false): Promise<string> {
   const body = { From: from, To: to, AIAssistantId: assistantId, AIAssistantDynamicVariables: variables };
   let made: any;
-  // a test call to the owner's own phone: no answering-machine check, it can take a person for a machine and hang up
-  if (test) made = await tx.call('POST', `/texml/ai_calls/${appId}`, body);
-  else try {
+  // the same request for test calls: without the answering-machine fields Telnyx never dialled out (30 Dec 2026).
+  // The machine check only reports now; nothing hangs up on it (no voicemail_detection on the assistant).
+  void test;
+  try {
     made = await tx.call('POST', `/texml/ai_calls/${appId}`, { ...body, MachineDetection: 'Enable', AsyncAmd: true });
   } catch (err) {
     if (!(err instanceof TelnyxError) || !/→ 4\d\d/.test(err.message) || /→ 40[13]/.test(err.message)) throw err;
