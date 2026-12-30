@@ -84,18 +84,26 @@ export const outOfMoney = (message: string) => /balance|credit|insufficient|paym
 
 const idOf = (r: any): string => String(r?.id || r?.data?.id || '');
 
-/** A natural English voice: an Inworld one when the list can be read, else Telnyx's own. */
+/**
+ * Grown-up, calm business voices, best first. Young or playful voices (Pixie, Julia, Olivia, Sarah, Luna...)
+ * sound like a child on a phone line, so they are never picked.
+ */
+export const MATURE_VOICES = ['Elizabeth', 'Deborah', 'Ashley', 'Wendy'];
+const nameOf = (id: string) => String(id || '').split('.').pop() || '';
+export const isMatureVoice = (id: string) => MATURE_VOICES.some((n) => n.toLowerCase() === nameOf(id).toLowerCase());
+
+/** A calm, grown-up English voice: the first one of MATURE_VOICES that Telnyx offers, else Telnyx's own. */
 export async function pickVoice(chosen: string): Promise<string> {
-  if (chosen) return chosen;
+  if (chosen && isMatureVoice(chosen)) return chosen;
   try {
     const r = await tx.call('GET', '/text-to-speech/voices?provider=inworld');
     const list: any[] = Array.isArray(r?.data) ? r.data : Array.isArray(r?.voices) ? r.voices : Array.isArray(r) ? r : [];
-    const words = (v: any) => `${v.language || ''} ${v.locale || ''} ${v.accent || ''} ${v.name || ''} ${v.labels ? JSON.stringify(v.labels) : ''}`.toLowerCase();
-    const english = list.filter((v) => /en|english/.test(words(v)));
-    const score = (v: any) => (String(v.gender || '').toLowerCase() === 'female' ? 2 : 0) + (/brit|en-gb|\buk\b/.test(words(v)) ? 2 : 0);
-    const best = (english.length ? english : list).sort((a, b) => score(b) - score(a))[0];
-    const id = best ? String(best.id || best.voice_id || '') : '';
-    if (id) return id;
+    const idOfVoice = (v: any) => String(v.id || v.voice_id || '');
+    const named = (v: any) => `${nameOf(idOfVoice(v))} ${v.name || ''}`.toLowerCase();
+    for (const want of MATURE_VOICES) {
+      const hit = list.find((v) => new RegExp(`\\b${want.toLowerCase()}\\b`).test(named(v)) && idOfVoice(v));
+      if (hit) return idOfVoice(hit);
+    }
   } catch {
     // the list could not be read: Telnyx's own natural voice
   }

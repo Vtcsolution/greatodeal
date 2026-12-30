@@ -1800,6 +1800,15 @@ export async function readTelnyxCalls(now: Date = new Date()): Promise<number> {
 }
 
 let working = false;
+let voiceChecked = false;
+
+/** Sara on the Telnyx line with a young voice: set up once more, so both agents get a calm grown-up one. */
+async function fixTelnyxVoice(s: CallSettings): Promise<void> {
+  if (voiceChecked) return;
+  voiceChecked = true;
+  if (!s.telnyxAssistantId || !s.telnyxNumber || telnyx.isMatureVoice(s.telnyxVoice) || !(await telnyx.telnyxKey())) return;
+  await setup().catch((err) => console.error('callAgent voice change error:', err instanceof Error ? err.message.slice(0, 200) : 'unknown'));
+}
 
 /** One round, on a timer: fill the line (when on), start the calls that are due, ask about calls with no news. */
 export async function callTick(): Promise<void> {
@@ -1807,6 +1816,7 @@ export async function callTick(): Promise<void> {
   working = true;
   try {
     let s = await getCallSettings();
+    await fixTelnyxVoice(s);
     const ready = await readyToCall(s);
     // switched off until a day (holidays): on that day it switches itself back on
     if (!s.isOn && s.resumeAt && Date.parse(s.resumeAt) <= Date.now() && ready) {

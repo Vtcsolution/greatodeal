@@ -67,3 +67,17 @@ test('the finished call is written out and our AI fills the same fields as the f
     tx.analyse = real;
   }
 });
+
+test('Sara gets a calm grown-up voice, never a young one', async () => {
+  const { pickVoice, isMatureVoice } = await import('../telnyx');
+  assert.equal(isMatureVoice('Inworld.Max.Pixie'), false);
+  assert.equal(isMatureVoice('Inworld.Max.Elizabeth'), true);
+  const real = tx.call;
+  tx.call = async () => ({ data: [{ id: 'Inworld.Max.Pixie' }, { id: 'Inworld.Max.Olivia' }, { id: 'Inworld.Max.Deborah' }, { id: 'Inworld.Max.Elizabeth' }] });
+  try {
+    assert.equal(await pickVoice('Inworld.Max.Olivia'), 'Inworld.Max.Elizabeth');
+    assert.equal(await pickVoice('Inworld.Max.Deborah'), 'Inworld.Max.Deborah');
+  } finally {
+    tx.call = real;
+  }
+});
