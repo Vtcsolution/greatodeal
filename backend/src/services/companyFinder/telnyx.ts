@@ -130,23 +130,44 @@ export async function ensureApp(appId: string, voiceUrl: string): Promise<string
  * Calls can go out through the application only when it has an outbound voice profile (Telnyx error 10010).
  * Uses the account's first profile, or makes one, and puts it on the application. '' when done, else why not.
  */
+/** Countries the line may call: where the companies are, plus Pakistan for the owner's own test calls. */
+export const CALL_COUNTRIES = ['US', 'CA', 'GB', 'AU', 'AE', 'IE', 'NZ', 'DE', 'FR', 'NL', 'ES', 'IT', 'PK'];
+
+/** The profile lets calls go to every country of CALL_COUNTRIES (else Telnyx stops them: error 10010, "not whitelisted"). */
+export async function allowCountries(profileId: string): Promise<string> {
+  try {
+    const p = (await tx.call('GET', `/outbound_voice_profiles/${profileId}`))?.data || {};
+    const have: string[] = Array.isArray(p.whitelisted_destinations) ? p.whitelisted_destinations : [];
+    const want = [...new Set([...have, ...CALL_COUNTRIES])];
+    if (want.length === have.length && p.service_plan === 'global') return '';
+    try {
+      await tx.call('PATCH', `/outbound_voice_profiles/${profileId}`, { whitelisted_destinations: want, service_plan: 'global' });
+    } catch {
+      await tx.call('PATCH', `/outbound_voice_profiles/${profileId}`, { whitelisted_destinations: want });
+    }
+    return '';
+  } catch (err) {
+    return err instanceof Error ? err.message : 'The countries could not be allowed.';
+  }
+}
+
 export async function ensureOutbound(appId: string, voiceUrl: string): Promise<string> {
   try {
     const app = (await tx.call('GET', `/texml_applications/${appId}`))?.data || {};
-    if (app?.outbound?.outbound_voice_profile_id) return '';
+    if (app?.outbound?.outbound_voice_profile_id) return allowCountries(String(app.outbound.outbound_voice_profile_id));
     const list = await tx.call('GET', '/outbound_voice_profiles?page[size]=20');
     let profile = String((Array.isArray(list?.data) ? list.data : []).find((p: any) => p.enabled !== false)?.id || '');
     if (!profile) {
       const made = await tx.call('POST', '/outbound_voice_profiles', {
         name: 'Greatodeal AI calls', traffic_type: 'conversational', service_plan: 'global', enabled: true,
-        whitelisted_destinations: ['US', 'CA', 'GB', 'AU', 'AE', 'IE', 'NZ', 'DE', 'FR', 'NL', 'ES', 'IT'],
+        whitelisted_destinations: CALL_COUNTRIES,
       });
       profile = idOf(made);
     }
     if (!profile) return 'Telnyx did not give an outbound voice profile.';
     const body = { friendly_name: app.friendly_name || 'Greatodeal AI calls', voice_url: app.voice_url || voiceUrl, outbound: { outbound_voice_profile_id: profile } };
     await tx.call('PATCH', `/texml_applications/${appId}`, body);
-    return '';
+    return allowCountries(profile);
   } catch (err) {
     return err instanceof Error ? err.message : 'The outbound profile could not be set.';
   }
