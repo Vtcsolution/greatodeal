@@ -196,8 +196,9 @@ export function assistantBodies(a: AssistantInput): any[] {
   const voice = { voice_settings: { voice: a.voice, voice_speed: 0.95 }, transcription: { model: 'deepgram/nova-3' } };
   const phone = {
     telephony_settings: {
-      time_limit_secs: Math.max(60, a.minutes * 60), user_idle_timeout_secs: 15,
-      voicemail_detection: { on_voicemail_detected: { action: 'stop_assistant' } }, // an answering machine: hung up at once
+      // long enough for a real talk with objections; a short quiet moment never ends it.
+      // No voicemail_detection here: it took real people for machines and hung up. The agent ends voicemail calls itself.
+      time_limit_secs: Math.max(60, a.minutes * 60), user_idle_timeout_secs: 45,
     },
   };
   return [
@@ -239,10 +240,12 @@ export async function makeAssistant(id: string, a: AssistantInput): Promise<stri
 }
 
 /** Starts one call. Returns an id for it when Telnyx gives one ('' otherwise). */
-export async function startCall(appId: string, assistantId: string, from: string, to: string, variables: Record<string, string>): Promise<string> {
+export async function startCall(appId: string, assistantId: string, from: string, to: string, variables: Record<string, string>, test = false): Promise<string> {
   const body = { From: from, To: to, AIAssistantId: assistantId, AIAssistantDynamicVariables: variables };
   let made: any;
-  try {
+  // a test call to the owner's own phone: no answering-machine check, it can take a person for a machine and hang up
+  if (test) made = await tx.call('POST', `/texml/ai_calls/${appId}`, body);
+  else try {
     made = await tx.call('POST', `/texml/ai_calls/${appId}`, { ...body, MachineDetection: 'Enable', AsyncAmd: true });
   } catch (err) {
     if (!(err instanceof TelnyxError) || !/→ 4\d\d/.test(err.message) || /→ 40[13]/.test(err.message)) throw err;

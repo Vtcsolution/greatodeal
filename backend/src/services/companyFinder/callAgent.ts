@@ -839,12 +839,12 @@ async function setupTelnyx(s: CallSettings, sales: string): Promise<void> {
   const outbound = await telnyx.ensureOutbound(appId, TEXML_URL); // calls cannot go out without it
   if (outbound) console.error('callAgent telnyx outbound profile:', outbound.slice(0, 200));
   const assistantId = await telnyx.makeAssistant(s.telnyxAssistantId, {
-    name: `Greatodeal company calls (${s.agentName})`, model, instructions: prompt(sales), greeting: beginMessage(), voice, minutes: 6,
+    name: `Greatodeal company calls (${s.agentName})`, model, instructions: prompt(sales), greeting: beginMessage(), voice, minutes: 15,
   });
   await saveCallSettings({ telnyxAssistantId: assistantId });
   try {
     const inboundId = await telnyx.makeAssistant(s.telnyxInboundAssistantId, {
-      name: `Greatodeal answers the phone (${s.agentName})`, model, instructions: inboundPrompt(s.agentName, sales), greeting: inboundBegin(s.agentName), voice, minutes: 10,
+      name: `Greatodeal answers the phone (${s.agentName})`, model, instructions: inboundPrompt(s.agentName, sales), greeting: inboundBegin(s.agentName), voice, minutes: 15,
     });
     await saveCallSettings({ telnyxInboundAssistantId: inboundId });
     const note = await telnyx.linkNumber(s.telnyxNumber, appId);
@@ -856,7 +856,7 @@ async function setupTelnyx(s: CallSettings, sales: string): Promise<void> {
 
 async function setupFirstLine(s: CallSettings, sales: string): Promise<void> {
   const voice = await pickVoice(s);
-  const out = await make(`Greatodeal company calls (${s.agentName})`, brain(s.model, beginMessage(), prompt(sales)), ANALYSIS, s.llmId, s.agentId, voice, 6);
+  const out = await make(`Greatodeal company calls (${s.agentName})`, brain(s.model, beginMessage(), prompt(sales)), ANALYSIS, s.llmId, s.agentId, voice, 15);
   await saveCallSettings({ llmId: out.llmId, agentId: out.agentId, voiceId: voice });
   try {
     // the answering agent: a problem here must not stop the calling agent from working
@@ -996,7 +996,7 @@ export async function dial(s: CallSettings, to: string, vars: Record<string, str
   const cheaperReady = telnyxSetUp(s, !!(await telnyx.telnyxKey()));
   const viaTelnyx = async () => ({
     provider: 'telnyx' as const, from: s.telnyxNumber,
-    id: (await telnyx.startCall(s.telnyxAppId, s.telnyxAssistantId, s.telnyxNumber, to, vars)) || `telnyx:${Date.now()}`,
+    id: (await telnyx.startCall(s.telnyxAppId, s.telnyxAssistantId, s.telnyxNumber, to, vars, metadata.test === '1')) || `telnyx:${Date.now()}`,
   });
   if (line === 'telnyx' || (line === 'auto' && !firstReady)) {
     if (!cheaperReady) throw new CallError('The cheaper line (Telnyx) is not set up yet: add its key and number, then press Set up the agent.');
