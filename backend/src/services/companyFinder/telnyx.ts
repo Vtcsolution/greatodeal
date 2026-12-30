@@ -201,7 +201,10 @@ export function assistantBodies(a: AssistantInput): any[] {
       time_limit_secs: Math.max(60, a.minutes * 60), user_idle_timeout_secs: 45,
     },
   };
+  // the person can cut in at any moment and the agent stops to listen (dropped if Telnyx refuses the field)
+  const listen = { interruption_settings: { enable: true } };
   return [
+    { ...base, ...voice, ...phone, ...listen, tools: [hangup] },
     { ...base, ...voice, ...phone, tools: [hangup] },
     { ...base, ...voice, telephony_settings: { time_limit_secs: Math.max(60, a.minutes * 60) }, tools: [hangup] },
     { ...base, ...voice },
