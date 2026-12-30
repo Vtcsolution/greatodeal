@@ -193,7 +193,7 @@ export const callMe = async (req: Request, res: Response): Promise<void> => {
     const as = String(req.body?.companyId || '');
     // "sample:call_center" = a made-up business of that kind
     const only = req.body?.line === 'telnyx' || req.body?.line === 'retell' ? req.body.line as 'telnyx' | 'retell' : undefined;
-    await testCall(String(req.body?.phone || ''), isId(as) ? Number(as) : undefined, as === 'sample:call_center' ? 'call_center' : 'dental', only);
+    await testCall(String(req.body?.phone || ''), isId(as) ? Number(as) : undefined, as === 'sample:call_center' ? 'call_center' : as === 'sample:dental' ? 'dental' : 'open', only);
     res.status(202).json({ success: true });
   } catch (error) {
     if (error instanceof CallError || error instanceof TelnyxError) return fail(res, 400, error.message);
